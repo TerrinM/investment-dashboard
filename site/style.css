@@ -139,7 +139,7 @@ thead th{vertical-align:bottom;font-size:14px;line-height:1.25;color:var(--soft)
 #worth tbody th{padding:14px 0;border-top:1px solid var(--rule);font-size:16px;font-weight:500}
 #worth td{padding:12px 0 14px 24px;border-top:1px solid var(--rule);font-size:17px;text-align:left}
 .meter{display:block;height:5px;margin-top:7px;border-radius:0 3px 3px 0;background:linear-gradient(var(--grid),var(--grid)) left/100% 1px no-repeat}.meter i{display:block;height:5px;border-radius:0 3px 3px 0;background:var(--c)}
-#worth .turned{min-width:0}#worth .turned th:first-child{width:38%}#worth .turned td,#worth .turned thead th{padding-left:10px;text-align:right}#worth .turned td{font-size:16px}#worth .turned tbody th{font-size:15px;font-weight:400;color:var(--soft)}#worth .turned.many{min-width:640px}#worth .turned.many th:first-child{width:150px}
+#worth .turned{min-width:0}#worth .turned th:first-child{width:38%}#worth .turned td,#worth .turned thead th{padding-left:10px;text-align:right}#worth .turned thead th{padding-left:5px;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}#worth .turned td{font-size:16px}#worth .turned tbody th{font-size:15px;font-weight:400;color:var(--soft)}#worth .turned.many{min-width:640px}#worth .turned.many th:first-child{width:150px}
 .sheet{min-width:100%}.scroll:has(>.sheet){scroll-snap-type:x mandatory}
 .sheet thead th{padding:10px 0 10px 18px;text-align:right;white-space:nowrap}.sheet thead th+th{min-width:var(--w,0);scroll-snap-align:start}
 .sheet td{padding:8px 0 8px 18px;border-top:1px solid var(--grid);white-space:nowrap}

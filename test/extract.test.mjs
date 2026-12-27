@@ -287,6 +287,16 @@ test("the fourth quarter is left out when the annual report leaves a division ou
   const r = extract(file({ [REV]: sale, OperatingIncomeLoss: [...income([10, 10, 10]), row("2024-01-01", "2024-09-30", 30 * M), row("2024-01-01", "2024-12-31", 35 * M, K)], NetIncomeLoss: [...income([6, 6, 6]), row("2024-01-01", "2024-09-30", 18 * M), row("2024-01-01", "2024-12-31", 25 * M, K)] })), z = at(r, "2024-12-31");
   assert.equal(z.rev, null); assert.equal(z.oi, null); assert.equal(z.ni, 7); assert.equal(r.y.rev[2024], 416); assert.equal(r.y.oi[2024], 35); assert.equal(at(r, "2023-12-31").rev, 138);
 });
+test("costs and profits of the whole company are not set beside sales that leave out what it sold", () => {      // Western Digital, 2023: a later report gives the sales of its quarters without the part it split off, and nothing else
+  const ten = { ...K, ...later("2025-02-10") }, told = (old, now, ago, whole) => [...income([old, old, old]), row("2024-01-01", "2024-09-30", 3 * old * M), row("2024-01-01", "2024-12-31", whole * M, ten), row(...Q[4], now * M), row(...Q[0], ago * M, within("2025-03-31"))];
+  const r = extract(file({ [REV]: [...told(100, 52, 50, 200), ...[0, 1, 2, 3].map((i) => row(...Q[i], 50 * M, ten))], CostOfRevenue: told(60, 31, 30, 118), GrossProfit: told(40, 21, 20, 82), OperatingIncomeLoss: told(20, 10, 9, 38), NetIncomeLoss: told(12, 6, 12, 48) }));
+  assert.deepEqual(r.v.rev, [50, 50, 50, 50, 52]); assert.deepEqual(r.v.cost, [30, null, null, null, 31]); assert.deepEqual(r.v.gp, [20, null, null, null, 21]); assert.deepEqual(r.v.oi, [9, null, null, null, 10]); assert.deepEqual(r.v.ni, [12, 12, 12, 12, 6]);
+  assert.equal(r.y.cost[2024], 118, "the year is known"); assert.equal(r.est, undefined, "and is not shared out over the quarters");
+  const costs = [...told(60, 31, 30, 118), ...[1, 2].map((i) => row(...Q[i], 28 * M, ten))]; assert.deepEqual(extract(file({ [REV]: [...told(100, 52, 50, 200), ...[0, 1, 2, 3].map((i) => row(...Q[i], 50 * M, ten))], CostOfRevenue: costs, NetIncomeLoss: told(12, 6, 12, 48) })).v.gp, [20, 22, 22, 18, 21], "sales less costs, where both leave it out");      // GE, 2022; the last quarter's costs are 118 less 30 and twice 28
+});
+test("a small restatement of sales is no reason to leave out costs and profits", () => {
+  const ten = { ...K, ...later("2025-02-10") }, r = extract(file({ [REV]: [...income([100, 100, 100]), ...[0, 1, 2, 3].map((i) => row(...Q[i], 96 * M, ten)), row(...Q[4], 97 * M)], OperatingIncomeLoss: income([20, 21, 22, 23, 24]) })); assert.deepEqual(r.v.rev, [96, 96, 96, 96, 97]); assert.deepEqual(r.v.oi, [20, 21, 22, 23, 24]);
+});
 test("a second split within a year of the first: a quarter goes back to the figure from the footing of the quarters after it", () => {      // Honeywell, October 2026
   const ten = { ...K, ...later("2025-02-10") }, r = extract(file({ [REV]: [row("2023-01-01", "2023-12-31", 420 * M, { ...K, ...later("2024-02-10") }), row("2023-01-01", "2023-12-31", 370 * M, ten), row(...Q[0], 98 * M), row(...Q[1], 103 * M), row("2024-01-01", "2024-06-30", 201 * M), row(...Q[2], 104 * M), row("2024-01-01", "2024-09-30", 305 * M),
     row(...Q[0], 89 * M, ten), row(...Q[1], 93 * M, ten), row(...Q[2], 94 * M, ten), row(...Q[3], 98 * M, ten), row("2024-01-01", "2024-12-31", 374 * M, ten), row(...Q[4], 91 * M), row(...Q[0], 89 * M, within("2025-03-31")), row(...Q[5], 97 * M), row("2025-01-01", "2025-06-30", 188 * M), row(...Q[1], 93 * M, within("2025-06-30")),
@@ -394,4 +404,210 @@ test("software counts as capital spending in annual reports too, where quarterly
 test("capital spending below nothing is not shown, unless it is a rounding matter", () => {      // Regions Financial, Hartford, Lennar
   const co = (vals, rev) => { const r = extract(file({ [REV]: [...income([rev, rev, rev, rev]), row("2024-01-01", "2024-12-31", 4 * rev * M, K)], [PPE]: ytd(2024, vals) })); return [r.v.cx, r.y.cx?.["2024"]]; };
   assert.deepEqual(co([60, 120, 200, 155], 1000), [[60, 60, 80, null], 155]); assert.deepEqual(co([31, -84, 90, 120], 1000)[0], [31, 29.5, 29.5, 30]); assert.deepEqual(co([20, 49, 41, 60], 8000)[0], [20, 29, -8, 19]);
+});
+test("a loss per share filed without its minus sign is a loss", () => {      // Perpetua Resources, 2022; Purple, 2023 and 2025
+  const r = extract(file({ NetIncomeLoss: [...income([-10, -12, -11]), row("2024-01-01", "2024-12-31", -45 * M, K)], [SH]: [...[0, 1, 2].map((i) => row(...Q[i], 100 * M)), row("2024-01-01", "2024-12-31", 100 * M, K)], [PS]: [row(...Q[0], 0.1), row(...Q[1], 0.12), row(...Q[2], -0.11), row("2024-01-01", "2024-12-31", 0.45, K)] }, UNITS));
+  assert.deepEqual(r.v.eps.slice(0, 3), [-0.1, -0.12, -0.11]); assert.equal(r.v.eps[3], -0.12); assert.equal(r.y.eps[2024], -0.45);
+  const gain = extract(file({ NetIncomeLoss: income([10, 10]), [SH]: [0, 1].map((i) => row(...Q[i], 100 * M)), [PS]: [0, 1].map((i) => row(...Q[i], -0.1)) }, UNITS)); assert.deepEqual(gain.v.eps, [-0.1, -0.1], "a profit can still be a loss for shareholders, after preferred dividends");
+});
+test("a figure per share that does not fit profit and share count gives way to the one another report has", () => {      // Weyerhaeuser, June 2024: 0.24, and 0.04 in the report a year later
+  const eps = (first, later, profit = 24) => extract(file({ NetIncomeLoss: income([profit, 25]), [SH]: [0, 1].map((i) => row(...Q[i], 100 * M)), [PS]: [row(...Q[0], first), row(...Q[0], later, { filed: "2025-04-30" }), row(...Q[1], 0.25)] }, UNITS)).v.eps[0];
+  assert.equal(eps(0.24, 0.04), 0.24); assert.equal(eps(0.24, 0.2), 0.2, "a small change is a change"); assert.equal(eps(0.1, 0.1), 0.1, "the rest went to preferred shares"); assert.equal(eps(0.5, 0.1), 0.1, "neither fits: the later one counts"); assert.equal(eps(-0.24, 0.24, -24), -0.24);
+  const common = extract(file({ NetIncomeLoss: income([-81, -90]), NetIncomeLossAvailableToCommonStockholdersDiluted: income([-604, -90]), [SH]: [0, 1].map((i) => row(...Q[i], 1680 * M)), [PS]: [row(...Q[0], -0.05), row(...Q[0], -0.36, { filed: "2025-04-30" }), row(...Q[1], -0.05)] }, UNITS)).v.eps[0]; assert.equal(common, -0.36, "it fits what is left for ordinary shareholders");      // Lucid, 2022
+  const twice = extract(file({ NetIncomeLoss: income([50, 50]), [SH]: [0, 1].map((i) => row(...Q[i], 100 * M)), [PS]: [row(...Q[0], 0.5), row(...Q[0], 0.2, { filed: "2025-04-30" }), row(...Q[0], 0.2, { filed: "2026-04-30" }), row(...Q[1], 0.2)] }, UNITS)).v.eps[0]; assert.equal(twice, 0.2, "filed again and again it is no typing error");
+});
+test("a year's loss per share without its minus sign is found where only the profit with outside owners is filed", () => {      // Ivanhoe Electric, 2022: 160 million lost, 150 of them by its own shareholders
+  const r = extract(file({ NetIncomeLoss: income([-30, -40, -40]), ProfitLoss: [...income([-32, -43, -43]), row("2024-01-01", "2024-12-31", -160 * M, K)], [SH]: [...[0, 1, 2].map((i) => row(...Q[i], 78 * M)), row("2024-01-01", "2024-12-31", 78.5 * M, K)], [PS]: [row(...Q[0], -0.38), row(...Q[1], -0.51), row(...Q[2], -0.51), row("2024-01-01", "2024-12-31", 1.91, K)] }, UNITS)); assert.equal(r.y.eps[2024], -1.91); assert.ok(r.v.eps[3] < 0);
+});
+test("a half year filed with the whole year's figure is not a half year", () => {      // Ethan Allen, fiscal 2022
+  const r = extract(file({ NetIncomeLoss: income([1, 1, 1, 1]), Revenues: [...income([182, 208, 198]), row("2024-01-01", "2024-06-30", 390 * M), row("2024-01-01", "2024-09-30", 588 * M), row("2024-01-01", "2024-12-31", 818 * M, K), row("2024-07-01", "2024-12-31", 818 * M, K)] })); assert.deepEqual(r.v.rev, [182, 208, 198, 230]);
+  const young = extract(file({ NetIncomeLoss: income([null, null, 1, 1]), Revenues: [row(...Q[2], 300 * M), row("2024-07-01", "2024-12-31", 818 * M, K), row("2024-01-01", "2024-12-31", 818 * M, K)] })); assert.equal(at(young, "2024-12-31").rev, 518, "unless the company began in the middle of the year");
+});
+const covers = (f, list) => { f.facts.dei.EntityCommonStockSharesOutstanding = { units: { shares: list.map(([filed, val]) => ({ end: plus(filed, -5), val: val * M, filed, form: "10-Q" })) } }; return f; }, FILED = Q.map(([, end]) => plus(end, 30)), six = (f) => [0, 1, 2, 3, 4, 5].map(f);
+test("one mistyped share count is not a stock split when the count on the front pages stays the same", () => {      // HCI Group, 2025; Granite, 2022
+  const make = (front, more = []) => extract(covers(file({ NetIncomeLoss: income(six(() => 10)), [SH]: [...six((i) => row(...Q[i], 10 * M)), row(...Q[0], 1 * M, { filed: FILED[4] }), ...more], [PS]: six((i) => row(...Q[i], 1)) }, UNITS), six((i) => [FILED[i], front[i]]))).v;
+  let v = make([10, 10, 10, 10, 10, 10]); assert.deepEqual([v.sh.slice(1), v.eps.slice(1)], [[10, 10, 10, 10, 10], [1, 1, 1, 1, 1]]);
+  v = make([10, 10, 10, 10, 1, 1]); assert.deepEqual([v.sh.slice(1, 4), v.eps.slice(1, 4)], [[1, 1, 1], [10, 10, 10]], "a split that shows on the front page is one");
+  v = make([10, 10, 10, 10, 0.9, 9]); assert.equal(v.sh[3], 1, "and stays one when many new shares are sold right after it");      // ZeroStack, 2025
+});
+test("without front pages the counts of the reports' own quarters tell a typing error from a split", () => {      // EchoStar, 2024
+  const make = (own) => extract(file({ NetIncomeLoss: income(six(() => 10)), [SH]: [...six((i) => row(...Q[i], own[i] * M)), row(...Q[0], 5 * M, { filed: FILED[4] })] }, UNITS)).v.sh;
+  assert.deepEqual(make([10, 10, 10, 10, 10, 10]).slice(1), [10, 10, 10, 10, 10]); assert.deepEqual(make([10, 10, 10, 10, 5, 5]), [5, 5, 5, 5, 5, 5]);
+});
+test("reports that already count in new shares are not converted again", () => {      // Starz, 2025: 14 to 1 in one report, 14.15 to 1 in the report before it
+  const r = extract(file({ NetIncomeLoss: income(six(() => 10)), [SH]: [row(...Q[0], 140 * M), row(...Q[1], 141.5 * M), row(...Q[2], 142.8 * M), row(...Q[3], 144.2 * M), row(...Q[1], 10 * M, { filed: FILED[5] }), row(...Q[5], 10 * M), row(...Q[4], 10 * M, { filed: FILED[5] }), row(...Q[0], 10 * M, { filed: "2026-02-26" })] }, UNITS)); assert.deepEqual(r.v.sh, [10, 10, 10.2, 10.3, 10, 10]);
+});
+test("a split at an uneven ratio counts when the front page moves by the same ratio", () => {      // Forward Industries, 2024: 10.061 million became 1.101 million
+  const make = (after) => extract(covers(file({ NetIncomeLoss: income(six(() => -1)), [SH]: [...[0, 1, 2, 3].map((i) => row(...Q[i], 10.061 * M)), ...[4, 5].map((i) => row(...Q[i], 1.101 * M)), row(...Q[0], 1.101 * M, { filed: FILED[4] })], [PS]: [...[0, 1, 2, 3].map((i) => row(...Q[i], -0.1)), ...[4, 5].map((i) => row(...Q[i], -0.91))] }, UNITS), six((i) => [FILED[i], i < 4 ? 10.061 : after]))).v;
+  const v = make(1.101); assert.deepEqual(v.sh, [1.101, 1.101, 1.101, 1.101, 1.101, 1.101]); assert.equal(v.eps[2], -0.9138); assert.equal(make(3).sh[2], 10.061);
+});
+test("a front page count typed in thousands is not a split", () => {      // Suburban Propane, 2021
+  const r = extract(covers(file({ NetIncomeLoss: income(six(() => 10)), [SH]: [...six((i) => row(...Q[i], (62 + i) * M)), row(...Q[0], 62 * 1e3, { filed: FILED[4] }), row(...Q[0], 62 * M, { filed: "2025-08-30" })], [PS]: six((i) => row(...Q[i], 0.16)) }, UNITS), [...six((i) => [FILED[i], i === 4 ? 0.0625 : 62.5]), ["2025-08-30", 62.51]])); assert.deepEqual(r.v.sh, [62, 63, 64, 65, 66, 67]); assert.deepEqual(r.v.eps, [0.16, 0.16, 0.16, 0.16, 0.16, 0.16]);
+});
+const steady = (o = {}) => file({ NetIncomeLoss: [...income([100, 100, 100]), row("2024-01-01", "2024-12-31", 400 * M, K)], [SH]: [...[0, 1, 2].map((i) => row(...Q[i], 100 * M)), row("2024-01-01", "2024-12-31", 100 * M, K)], ...o }, UNITS);
+test("a payment to preferred shareholders in one quarter does not spill over into the fourth", () => {      // Prairie Operating, 2025; Freshworks, 2021
+  const r = extract(steady({ [PS]: [row(...Q[0], 1), row(...Q[1], -2), row(...Q[2], 1), row("2024-01-01", "2024-12-31", 1.02, K)] })); assert.deepEqual(r.v.eps, [1, -2, 1, 1]);
+});
+test("the year's earnings per share filed under the fourth quarter's dates are not the quarter's", () => {      // AZZ, fiscal 2023
+  const r = extract(steady({ NetIncomeLossAvailableToCommonStockholdersBasic: [row(...Q[3], 380 * M, K), row("2024-01-01", "2024-12-31", 380 * M, K)], [PS]: [...[0, 1, 2].map((i) => row(...Q[i], 0.95)), row(...Q[3], 3.8, K), row("2024-01-01", "2024-12-31", 3.8, K)] })); assert.deepEqual(r.v.eps, [0.95, 0.95, 0.95, 0.95]);
+});
+test("a loss without its minus sign is found when the loss for ordinary shareholders lacks it too", () => {      // Purple, 2024
+  const r = extract(file({ NetIncomeLoss: income([-50, -50]), NetIncomeLossAvailableToCommonStockholdersBasic: income([50, -50]), [SH]: [0, 1].map((i) => row(...Q[i], 100 * M)), [PS]: [row(...Q[0], 0.5), row(...Q[1], -0.5)] }, UNITS)); assert.deepEqual(r.v.eps, [-0.5, -0.5]);
+});
+test("a count that swings between two ways of counting is not a split", () => {      // Finance of America, 2022: 63 or 188 million shares, with or without what its partners can swap for shares
+  const own = [189, 63, 63, 63, 188, 188], r = extract(file({ NetIncomeLoss: income(six(() => -100)), [SH]: [...six((i) => row(...Q[i], own[i] * M)), row(...Q[1], 189 * M, { filed: FILED[5] })] }, UNITS)); assert.deepEqual(r.v.sh, [189, 189, 63, 63, 188, 188]);
+});
+test("a split keeps its exact ratio when one of the counts filed again is a little off", () => {      // Rigel, 2024
+  const r = extract(covers(file({ NetIncomeLoss: income(six(() => 1)), [SH]: [...[0, 1, 2, 3].map((i) => row(...Q[i], 170 * M)), ...[4, 5].map((i) => row(...Q[i], 17 * M)), row(...Q[0], 17.2 * M, { filed: FILED[4] }), row(...Q[1], 17 * M, { filed: FILED[5] })] }, UNITS), six((i) => [FILED[i], i < 4 ? 175 : 17.6]))); assert.deepEqual(r.v.sh.slice(2), [17, 17, 17, 17]);
+});
+test("rounding in earnings per share is not taken for preferred dividends", () => {      // Timken, 2015, whose year was restated later; Pegasystems, 2016
+  const r = extract(file({ NetIncomeLoss: [...income([-135.2, 36.7, 63.4]), row("2024-01-01", "2024-09-30", -35.1 * M), row("2024-01-01", "2024-12-31", -70.8 * M, K)], [SH]: [87.671, 86.157, 84.146].map((s, i) => row(...Q[i], s * M)).concat(row("2024-01-01", "2024-12-31", 85.6 * M, K)), [PS]: [row(...Q[0], -1.54), row(...Q[1], 0.43), row(...Q[2], 0.75), row("2024-01-01", "2024-12-31", 2.21, { ...K, filed: "2026-02-15" })] }, UNITS)); assert.ok(Math.abs(r.v.eps[3] + 0.43) < 0.02, String(r.v.eps[3]));
+});
+test("a profit for shareholders stays one in a year when outside owners lost about twice as much", () => {      // MDU Resources, 2016: 67 million lost in all, 64 million earned for its own shareholders
+  const r = extract(file({ NetIncomeLoss: income([25, -20, 30, 29]), ProfitLoss: [...income([-5, -60, 10, -12]), row("2024-01-01", "2024-12-31", -67.3 * M, K)], NetIncomeLossAvailableToCommonStockholdersBasic: [row("2024-01-01", "2024-12-31", 63.7 * M, K)], [SH]: [...[0, 1, 2].map((i) => row(...Q[i], 195 * M)), row("2024-01-01", "2024-12-31", 195 * M, K)], [PS]: [row(...Q[0], 0.13), row(...Q[1], -0.1), row(...Q[2], 0.15), row("2024-01-01", "2024-12-31", 0.33, K)] }, UNITS)); assert.equal(r.y.eps[2024], 0.33);
+});
+test("the year's figure tells when part of the fourth quarter's profit went elsewhere, but not the other way round", () => {
+  const four = (ni, eps, year, sh = [57, 57.5, 58, 58]) => extract(file({ NetIncomeLoss: [...income(ni.slice(0, 3)), row("2024-01-01", "2024-12-31", (ni[0] + ni[1] + ni[2] + ni[3]) * M, K)], [SH]: [...[0, 1, 2].map((i) => row(...Q[i], sh[i] * M)), row("2024-01-01", "2024-12-31", ((sh[0] + sh[1] + sh[2] + sh[3]) / 4) * M, K)], [PS]: [...eps.map((x, i) => row(...Q[i], x)), row("2024-01-01", "2024-12-31", year, K)] }, UNITS)).v.eps[3];
+  assert.ok(Math.abs(four([382, 404, 461, 468], [4.87, 6.97, 7.96], 25.62) - 5.82) < 0.15, "TransDigm, 2024: a special dividend");
+  assert.equal(four([-214, 92, 1735, 303], [-0.17, 0.07, 1.26], 1.44, [1264, 1267, 1400, 1354]), 0.2238, "Carnival, 2024: interest on notes that count as shares is added back for the year, not for the quarter");
+});
+test("quarters that count outside owners' share of the profit still give a sensible fourth quarter", () => {      // Acadia Realty, 2015: the year is for its own shareholders only
+  const r = extract(file({ NetIncomeLoss: [row("2024-01-01", "2024-12-31", 65.7 * M, K)], ProfitLoss: [...income([38.5, 85.5, 18.1]), row("2024-01-01", "2024-12-31", 150 * M, K)], [SH]: [...[68.4, 68.9, 69].map((s, i) => row(...Q[i], s * M)), row("2024-01-01", "2024-12-31", 68.9 * M, K)], [PS]: [row(...Q[0], 0.24), row(...Q[1], 0.38), row(...Q[2], 0.2), row("2024-01-01", "2024-12-31", 0.94, K)] }, UNITS)); assert.ok(Math.abs(r.v.eps[3] - 0.12) < 0.02, String(r.v.eps[3]));
+});
+const round4 = (x) => Math.round(x * 1e4) / 1e4, yearly = (eps, sh, ni) => ({ [PS]: [row("2024-01-01", "2024-12-31", eps, K)], [SH]: [row("2024-01-01", "2024-12-31", sh * M, K)], NetIncomeLoss: [row("2024-01-01", "2024-12-31", ni * M, K)] });
+const five = (ni, sh, eps, y, last = row("2025-01-01", "2025-03-31", 0)) => { const at = (i) => (i < 3 ? Q[i] : [last.start, last.end]), four = [0, 1, 2, 3], nine = ni[0] + ni[1] + ni[2]; return extract(file({
+  NetIncomeLoss: [...four.map((i) => row(...at(i), ni[i] * M, i < 3 ? {} : { filed: "2025-05-05" })), row("2024-01-01", "2024-09-30", nine * M), ...y.NetIncomeLoss], [SH]: [...four.map((i) => row(...at(i), sh[i] * M, i < 3 ? {} : { filed: "2025-05-05" })), ...y[SH]], [PS]: [...four.map((i) => row(...at(i), eps[i], i < 3 ? {} : { filed: "2025-05-05" })), ...y[PS]] }, UNITS)); };
+test("the fourth quarter's share count in the year a company goes public", () => {      // the year's average, 190, says little about its last quarter
+  const r = five([10, 10, 10, 10], [50, 150, 278, 280], [0.2, 0.07, 0.04, 0.04], yearly(0.21, 190, 40)); assert.equal(r.v.sh[3], 282);
+});
+test("what early investors got before the listing is not taken off the first quarter after it", () => {      // Freshworks, 2021
+  const r = five([-2, -7, -107, -49], [77, 78, 96, 278], [-0.03, -7.79, -24.72, -0.18], yearly(-21.73, 131, -191)); assert.equal(r.v.sh[3], 273); assert.equal(r.v.eps[3], -0.2747);
+  const cents = five([-2, -7, -107, -49], [233, 78, 96, 278], [-0.01, -7.79, -24.72, -0.18], yearly(-21.73, 131, -191)); assert.equal(cents.v.eps[3], round4(-75 / cents.v.sh[3]), "a cent on 278 million shares is rounding");
+});
+test("a count that swings between two ways of counting leaves the year's earnings per share to go by", () => {      // Excelerate Energy, 2023: 26 or 108 million shares
+  const r = five([6.84, 5.97, 13.89, 6.32], [26.27, 26.266, 108.296, 26.182], [0.26, 0.23, 0.4, 0.24], yearly(1.11, 108.3, 30.41)); assert.equal(r.v.eps[3], 0.22);
+});
+test("a share of profit for partners who can swap for shares is counted in the fourth quarter as in its neighbours", () => {      // Maravai, 2021
+  const r = five([23.1, 49.14, 53.96, 66.86], [96.673, 112.28, 258.028, 255.287], [0.24, 0.44, 0.44, 0.5], yearly(1.56, 256.7, 182.03)); assert.ok(Math.abs(r.v.eps[3] - 0.45) < 0.011, String(r.v.eps[3]));
+});
+const COMMON = "NetIncomeLossAvailableToCommonStockholdersBasic";
+test("profit is the part that belongs to the company's own shareholders, also where only the total is filed under the usual name", () => {      // Freeport-McMoRan, 2021
+  const r = extract(file({ NetIncomeLoss: income([80, 90]), ProfitLoss: income([100, 115, 130, 150]), [COMMON]: income([80, 90, 101, 118]) })); assert.deepEqual(r.v.ni, [80, 90, 101, 118]);
+  assert.deepEqual(extract(file({ ProfitLoss: income([100, 115, 130]), [COMMON]: income([20, 24, 27]) })).v.ni, [20, 24, 27], "Interactive Brokers: never filed under the usual name");
+});
+test("a dividend for preferred shareholders does not lower the profit where the usual name is missing", () => {      // Occidental
+  const r = extract(file({ NetIncomeLoss: income([100, 110]), ProfitLoss: income([100, 110, 120, 130]), [COMMON]: income([80, 90, 100, 110]) })); assert.deepEqual(r.v.ni, [100, 110, 120, 130]);
+});
+const PRE = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", cum = (vals, year = 2024, o = {}) => vals.map((v, i) => (v == null ? null : row(`${year}-01-01`, [`${year}-03-31`, `${year}-06-30`, `${year}-09-30`, `${year}-12-31`][i], v * M, { ...(i === 3 && K), ...o }))).filter(Boolean), again = (rows) => rows.map((r) => ({ ...r, val: -r.val, filed: plus(r.filed, 365), accn: r.accn + "b" }));
+test("a loss repeated a year later without its minus sign stays a loss", () => {      // Cinemark, 2022
+  const quarters = income([-74, -73.4, -24.5]), sums = cum([null, -147.4, -171.9]), r = extract(file({ NetIncomeLoss: [...quarters, ...sums, ...again([...quarters, ...sums]), ...cum([null, null, null, -271.2])] })); assert.deepEqual(r.v.ni, [-74, -73.4, -24.5, -99.3]);
+});
+test("a year's loss filed as a profit in the newest annual report stays a loss", () => {      // Kymera, 2025
+  const year = cum([null, null, null, -300]), r = extract(file({ NetIncomeLoss: [...income([-70, -75, -75]), ...cum([null, null, -220]), ...year, ...again(year)] })); assert.deepEqual(r.v.ni, [-70, -75, -75, -80]);
+});
+test("a running total of cash repeated with a stray minus sign", () => {      // Starbucks, first half of 2023
+  const half = cum([null, 2360]), r = extract(file({ NetIncomeLoss: income([1, 1, 1, 1]), NetCashProvidedByUsedInOperatingActivities: [...cum([1600, null, 3600, 6000]), ...half, ...again(half)] })); assert.deepEqual(r.v.ocf, [1600, 760, 1240, 2400]);
+});
+test("a tax bill or a tax credit is told from what is left of the profit", () => {
+  const tax = income([20, -5]), r = extract(file({ NetIncomeLoss: income([80, -45]), [PRE]: income([100, -50]), IncomeTaxExpenseBenefit: [...tax, ...again(tax)] })); assert.deepEqual(r.v.tax, [20, -5]);
+});
+test("a sign put right in a later report is taken over", () => {      // Cinemark, first quarter of 2023: a small loss in a good year; IMAX, 2022
+  const first = income([3.1]), r = extract(file({ NetIncomeLoss: [...first, ...again(first), ...income([null, 119.1, 90.2]), ...cum([null, 116, 206.2, 188.2])], ProfitLoss: income([-2.5, 119.8, 91]) })); assert.deepEqual(r.v.ni, [-3.1, 119.1, 90.2, -18]);
+});
+test("cash from operations gets the sign that explains the change in cash", () => {      // PVH, 2022; Reinsurance Group of America files every quarterly report this way
+  const r = extract(file({ NetIncomeLoss: income([1, 1, 1, 1]), NetCashProvidedByUsedInOperatingActivities: cum([303.4, 163.1, 275.7, 39.2]), NetCashProvidedByUsedInInvestingActivities: cum([-50, -100, -150, -200]), NetCashProvidedByUsedInFinancingActivities: cum([-100, -200, -250, -300]),
+    CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsPeriodIncreaseDecreaseIncludingExchangeRateEffect: cum([-460.4, -473.1, -690.7, -470.8]), EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents: cum([-7, -10, -15, -10]) }));
+  assert.deepEqual(r.v.ocf, [-303.4, 140.3, -112.6, 314.9]);
+});
+test("pay in shares is a cost, whatever its sign in the newest report", () => {
+  const pay = income([6, 7]), r = extract(file({ NetIncomeLoss: income([1, 1]), ShareBasedCompensation: [...pay, ...again(pay)] })); assert.deepEqual(r.v.sbc, [6, 7]);
+});
+test("quarters repeated with the wrong sign more often than not are told from the running total", () => {      // Trump Media, 2022
+  const wrong = [...income([null, null, null, null, 3.19, 3.479]), ...cum([null, 6.669], 2025)], r = extract(file({ NetIncomeLoss: income(six(() => -1)), OperatingIncomeLoss: [...again(wrong), ...wrong, ...wrong.map((r) => ({ ...r, filed: plus(r.filed, 700), accn: r.accn + "c" })), ...cum([null, null, null, -23.247], 2025)] })); assert.deepEqual(r.v.oi.slice(4), [-3.19, -3.479]);
+});
+test("earnings per share restated in a merger are not a split when the share counts say otherwise", () => {      // EchoStar and DISH, 2024
+  const own = [100, 100, 100, 100, 300, 300], r = extract(file({ NetIncomeLoss: income(six(() => 50)), [SH]: [...six((i) => row(...Q[i], own[i] * (i < 4 ? M : 1e3))), ...[0, 1].map((i) => row(...Q[i], 100 * M, { filed: FILED[i + 4] }))], [PS]: [...six((i) => row(...Q[i], 0.5)), row(...Q[0], 5, { filed: FILED[4] }), row(...Q[1], 1, { filed: FILED[5] })] }, UNITS)); assert.deepEqual(r.v.sh, own);
+});
+test("a share count that was tiny before many new shares were sold is no typing error", () => {      // QXO, 2024; BitMine, 2025
+  const own = [2, 2, 2, 2, 300, 600], make = (front) => { const f = file({ NetIncomeLoss: income([-1, -1, -1, -1, -30, -60]), [SH]: six((i) => row(...Q[i], own[i] * M)), [PS]: six((i) => row(...Q[i], i < 4 ? -0.5 : -0.1)) }, UNITS); return extract(covers(f, six((i) => [FILED[i], front[i]]).filter(([, x]) => x))).v; };
+  assert.deepEqual(make([2, 2, 2, 2, 400, 620]).sh, own); assert.deepEqual(make([null, null, 2, 2, 400, 620]).sh, own, "also in the quarters before its first front page");      // Nakamoto, 2023
+  const year = file({ NetIncomeLoss: income([-1, -1, -1, -1, -30, -60]), [SH]: [...[0, 1, 2, 4, 5].map((i) => row(...Q[i], own[i] * M)), row("2024-01-01", "2024-12-31", 2 * M, { ...K, filed: "2025-04-10" })] }, UNITS); assert.deepEqual(extract(covers(year, [[FILED[0], 2], [FILED[1], 2], [FILED[2], 2], [FILED[4], 400], [FILED[5], 620]])).v.sh.slice(0, 4), [2, 2, 2, 2], "and so for the fourth quarter, from the year's average");
+});
+test("an investment company's earnings per share are its whole profit, not only its investment income", () => {      // Main Street Capital, 2024
+  const year = (x) => row("2024-01-01", "2024-12-31", x, K), r = extract(file({ NetIncomeLoss: [...income([125, 119, 90]), year(434 * M)], GrossInvestmentIncomeOperating: [...income([130, 132, 136]), year(536 * M)], NetInvestmentIncome: [...income([102, 97, 95]), year(393 * M)], [SH]: [...[0, 1, 2].map((i) => row(...Q[i], 100 * M)), year(100 * M)], [PS]: [row(...Q[0], 1.02), row(...Q[1], 0.97), row(...Q[2], 0.9), year(3.93)] }, UNITS));
+  assert.deepEqual(r.v.eps, [1.25, 1.19, 0.9, 1]); assert.equal(r.y.eps[2024], 4.34);
+  const preferred = extract(file({ NetIncomeLoss: income([125, 119]), NetIncomeLossAvailableToCommonStockholdersBasic: income([100, 95]), GrossInvestmentIncomeOperating: income([130, 132]), [SH]: [0, 1].map((i) => row(...Q[i], 100 * M)), [PS]: [row(...Q[0], 1), row(...Q[1], 0.95)] }, UNITS)); assert.deepEqual(preferred.v.eps, [1, 0.95], "what preferred shareholders get is left out");      // Prospect Capital
+});
+test("without front pages a split is dated by the count each report gives for its own period", () => {      // Strive, 2026: 20 to 1 in February, but the only earlier count filed again is in the November report
+  const own = [100, 100, 5, 5, 5.2, 5.5], r = extract(file({ NetIncomeLoss: income(six(() => 10)), [SH]: [...six((i) => row(...Q[i], own[i] * M)), row(...Q[1], 5 * M, { filed: FILED[5] })] }, UNITS)); assert.deepEqual(r.v.sh, [5, 5, 5, 5, 5.2, 5.5]);
+});
+test("the front page says more about a share count than earnings per share, which can be typed in cents", () => {      // National Beverage, October 2021: 93,640 shares, and 42 a share
+  const own = [93.6, 93.6, 93.6, 93.6, 93.6, 93.6], r = extract(covers(file({ NetIncomeLoss: income(six(() => 39)), [SH]: six((i) => row(...Q[i], own[i] * (i === 2 ? 1e3 : M))), [PS]: six((i) => row(...Q[i], i === 2 ? 42 : 0.42)) }, UNITS), six((i) => [FILED[i], 93.4]))); assert.deepEqual(r.v.sh, own); assert.ok(Math.abs(r.v.eps[2] - 0.4167) < 0.001, String(r.v.eps[2]));
+});
+test("a count a hundred times today's is not believed, whatever the front page says", () => {      // American Bitcoin, 2022, after a split read wrongly
+  const own = [20000, 20000, 20, 20, 20, 20], r = extract(covers(file({ NetIncomeLoss: income(six(() => 1)), [SH]: six((i) => row(...Q[i], own[i] * M)) }, UNITS), six((i) => [FILED[i], own[i]]))); assert.deepEqual(r.v.sh, [20, 20, 20, 20, 20, 20]);
+});
+test("figures per share from before a listing, when a parent held a few shares, are left out", () => {      // Loar and Centuri, 2023: 204 and 1,000 shares
+  const own = [0.0002, 0.0002, 0.0002, 90, 90, 90], r = extract(covers(file({ NetIncomeLoss: income([5, -6, 7, 9, 9, 9]), [SH]: six((i) => row(...Q[i], own[i] * M)), [PS]: six((i) => row(...Q[i], [25000, -30000, 35000, 0.1, 0.1, 0.1][i])) }, UNITS), [[FILED[3], 90], [FILED[4], 90], [FILED[5], 90]])); assert.deepEqual(r.v.sh, [null, null, null, 90, 90, 90]); assert.deepEqual(r.v.eps, [null, null, null, 0.1, 0.1, 0.1]);
+});
+test("an investment company's own figure stays when it is only a little off", () => {      // New Mountain Finance, 2022: the count includes shares that would come from convertible notes
+  const make = (eps, profit = 74) => extract(file({ NetIncomeLoss: income([profit, 100]), GrossInvestmentIncomeOperating: income([290, 290]), NetInvestmentIncome: income([122, 122]), [SH]: [0, 1].map((i) => row(...Q[i], 114 * M)), [PS]: [row(...Q[0], eps), row(...Q[1], 0.88)] }, UNITS)).v.eps[0];
+  assert.equal(make(0.74), 0.74); assert.equal(make(1.07), 0.6491, "this one is the investment income per share"); assert.equal(make(-0.06, 14800), -0.06, "a profit far beyond all income is the figure that is wrong");      // Chicago Atlantic, early 2022
+});
+test("counts in thousands and earnings per share in thousandths of a dollar, in the same report, are both put right", () => {      // Taboola, 2025 and 2026: 286,000 shares and 60 dollars a share
+  const v = extract(file({ NetIncomeLoss: income(six(() => 30)), [SH]: six((i) => row(...Q[i], i === 3 || i === 5 ? 300 * 1e3 : 300 * M)), [PS]: six((i) => row(...Q[i], i === 3 || i === 5 ? 100 : 0.1)) }, UNITS)).v; assert.deepEqual(v.sh, [300, 300, 300, 300, 300, 300]); assert.deepEqual(v.eps, [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]);
+});
+test("a fourth quarter of an investment company comes from its profit, whatever the year's figure per share is for", () => {      // Nuveen Churchill, 2022
+  const year = (x) => row("2024-01-01", "2024-12-31", x, K), r = extract(file({ NetIncomeLoss: [...income([44, -12, 24]), year(83 * M)], GrossInvestmentIncomeOperating: [...income([90, 90, 90]), year(360 * M)], [SH]: [...[0, 1, 2].map((i) => row(...Q[i], 100 * M)), year(100 * M)], [PS]: [row(...Q[0], 0.52), row(...Q[1], -0.12), row(...Q[2], 0.24), year(0.83)] }, UNITS)); assert.equal(r.v.eps[3], 0.27);
+});
+test("before a merger that brought most of its shares, a company's own small count stays", () => {      // Lucid, June 2021: 3.6 million shares, 162 million on the front page of the same report
+  const own = [3, 3.6, 120, null, 400, 400], eps = [-86.67, -72.22, -4.17, null, -1.25, -1.25], sent = [0, 1, 2, 4, 5], year = (x) => row("2024-01-01", "2024-12-31", x, { ...K, filed: "2025-02-25" });
+  const r = extract(covers(file({ NetIncomeLoss: [...income([-260, -260, -500, null, -500, -500]), year(-1520 * M)], [SH]: [...sent.map((i) => row(...Q[i], own[i] * M)), year(71.65 * M)], [PS]: [...sent.map((i) => row(...Q[i], eps[i])), year(-21.21)] }, UNITS), [[FILED[1], 162], [FILED[2], 165], ["2025-02-25", 166], [FILED[4], 400], [FILED[5], 400]])); assert.deepEqual(r.v.sh, [3, 3.6, 120, 160, 400, 400]); assert.ok(Math.abs(r.v.eps[3] + 3.125) < 0.01, String(r.v.eps[3]));
+});
+
+// ---- gross profit that is something else ----
+const grossOf = (tags) => extract(file(Object.fromEntries(Object.entries({ [REV]: six(() => 300), NetIncomeLoss: six(() => 15), ...tags }).map(([t, vals]) => [t, income(vals)])))).v.gp, LABEL = "GrossProfit", OVER = "SellingGeneralAndAdministrativeExpense", EARNED = "OperatingIncomeLoss", SPENT = "CostOfRevenue";
+test("the profit of the segments under the label of gross profit is left out", () => {      // Xerox, 2025: 22 million of gross profit beside 378 million of overheads and a loss of 67 million before tax
+  assert.equal(grossOf({ [LABEL]: six((i) => 5 + i), [OVER]: six(() => 80), IncomeTaxExpenseBenefit: six(() => 5) }), undefined);
+  assert.equal(grossOf({ [LABEL]: six(() => 25), [EARNED]: six(() => 25) }), undefined, "operating income under that label too");      // The New York Times, 2022
+});
+test("where the label is wrong, sales less costs give the gross profit", () => {      // LendingTree
+  assert.deepEqual(grossOf({ [LABEL]: six(() => 90), [SPENT]: six(() => 12), [OVER]: six(() => 250), [EARNED]: six(() => 20) }), six(() => 288));
+  assert.deepEqual(grossOf({ [LABEL]: six((i) => (i > 2 ? 900 : null)), [SPENT]: six(() => 100) }), six(() => 200), "more than all sales cannot be right");      // Scilex, 2025
+});
+test("a gross profit that fits the costs stays, whatever else a company earns", () => {
+  assert.deepEqual(grossOf({ [LABEL]: six(() => 50), [SPENT]: six(() => 250), [OVER]: six(() => 85), [EARNED]: six(() => 32) }), six(() => 50));      // NACCO, with its share of the profit of mines it does not own
+  assert.deepEqual(grossOf({ [LABEL]: six(() => 120), [OVER]: six(() => 90), [EARNED]: six((i) => (i === 3 ? 190 : 30)) }), six(() => 120), "one large gain does not make it wrong");
+});
+test("sales less one part of the costs is no gross profit", () => {      // Centene, 2021
+  assert.deepEqual(grossOf({ [LABEL]: six((i) => (i < 2 ? null : 24)), [SPENT]: six(() => 4) }), [null, null, 24, 24, 24, 24]);
+  assert.deepEqual(grossOf({ [LABEL]: six((i) => (i < 2 ? null : 120)), [SPENT]: six(() => 160) }), [140, 140, 120, 120, 120, 120], "depreciation counted in one and not in the other is no reason to leave it out");      // Southern Copper
+  assert.deepEqual(grossOf({ [LABEL]: six((i) => (i === 5 ? 24 : null)), [SPENT]: six(() => 160) }), [140, 140, 140, 140, 140, 24], "nor is a single odd figure");      // Costco
+});
+test("sales of what is left beside costs from before the rest was sold give no gross profit", () => {      // Vroom, 2023: sales of 44 million, costs of 188 and a gross profit of 48
+  assert.deepEqual(grossOf({ [LABEL]: six((i) => (i === 4 ? 310 : 120)), [SPENT]: six((i) => (i === 4 ? 1200 : 180)) }), [120, 120, 120, 120, null, 120]);
+});
+test("one odd gross profit among many that fit is no wrong label", () => {      // Valvoline, 2021
+  assert.deepEqual(grossOf({ [LABEL]: six((i) => (i === 2 ? 70 : 120)), [SPENT]: six(() => 180), [OVER]: six(() => 90), [EARNED]: six(() => 30) }), [120, 120, 70, 120, 120, 120]);
+});
+
+// ---- figures given under another label only ----
+test("a report that gives a share count under another label only still counts", () => {      // Xerox, 2023 to 2026: with a loss there is no diluted count
+  const BASIC = "WeightedAverageNumberOfSharesOutstandingBasic", year = (x) => row("2024-01-01", "2024-12-31", x * M, K), of = (basic, tags = {}) => extract(file({ NetIncomeLoss: income([-10, -10, -10, -10, -26]), [SH]: income([100, 100, 100]), [BASIC]: basic, ...tags }, { ...UNITS, [BASIC]: "shares" }));
+  let r = of([...income([99, 99, 99, null, 104]), year(101)]); assert.deepEqual(r.v.sh, [100, 100, 100, 104, 104], "the fourth quarter is four times the year's 101 less the other three"); assert.equal(r.est?.sh, undefined);
+  r = of([...income([30, 30, 30, null, 31]), year(30)]); assert.deepEqual(r.v.sh, [100, 100, 100, null, null], "a label that counts something else does not");
+  // with a profit the plain count is too low: profit divided by earnings per share is closer
+  r = extract(file({ NetIncomeLoss: income([25, 25, 25, 25, 25]), [SH]: income([100, 100, 100, 100]), [BASIC]: income([97, 97, 97, 97, 97]), [PS]: [0, 1, 2, 3, 4].map((i) => row(...Q[i], 0.25)) }, { ...UNITS, [BASIC]: "shares" })); assert.deepEqual(r.v.sh, [100, 100, 100, 100, 100]); assert.deepEqual(r.est, { sh: [4] });      // Wolverine, 2025
+});
+test("earnings per share under another label only are used where they fit profit and share count", () => {      // V.F., 2026
+  const EPSB = "EarningsPerShareBasic", of = (ni, eps) => extract(file({ NetIncomeLoss: income([20, 20, 20, 20, ni]), [SH]: income([100, 100, 100, 100, 104]), [PS]: income([0.2, 0.2, 0.2, 0.2]).map((x) => ({ ...x, val: 0.2 })), [EPSB]: [row(...Q[4], eps)] }, { ...UNITS, [EPSB]: "USD/shares" }));
+  let r = of(-26, -0.26); assert.equal(r.v.eps[4], -0.26, "as filed"); assert.equal(r.est, undefined);
+  r = of(26, 0.3); assert.equal(r.v.eps[4], 0.25, "before share options it may be another figure: worked out, and marked so"); assert.deepEqual(r.est, { eps: [4] });
+  const left = "IncomeLossFromContinuingOperationsPerDilutedShare", s = extract(file({ NetIncomeLoss: income([20, 20, 20, 20, 26]), [SH]: income([100, 100, 100, 100, 104]), [PS]: [0, 1, 2, 3].map((i) => row(...Q[i], 0.2)), [left]: [row(...Q[4], 0.24)] }, { ...UNITS, [left]: "USD/shares" }));
+  assert.equal(s.v.eps[4], 0.25, "what the part that was kept earned is another figure"); assert.deepEqual(s.est, { eps: [4] });      // AT&T, 2021
+});
+test("a fourth quarter's share count is what the year's average leaves for it, if that lies between the quarters around it", () => {
+  const of = (first, year, next) => extract(file({ NetIncomeLoss: income([10, 10, 10, 10, 10]), [SH]: [...income([...first, null, next]), row("2024-01-01", "2024-12-31", year * M, K)] }, UNITS)).v.sh[3];
+  assert.equal(of([100, 100, 100], 110, 145), 140, "four times 110 less three times 100");      // Prologis, 2022: many new shares early in the quarter, for a company it bought
+  assert.equal(of([100, 101, 102], 101.6, 104), 103.4); assert.equal(of([100, 100, 100], 98, 101), 100.5, "in a year with a loss the average leaves out share options: halfway then");
 });

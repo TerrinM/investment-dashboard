@@ -2,7 +2,7 @@
 
 **Open it: https://terrinm.github.io/investment-dashboard/**
 
-Compare the finances of more than 2,000 companies listed in the U.S.: five years of sales, profit, cash and value, by quarter, by year or year to date. It works in any browser on a phone or a computer, needs no account, and can be installed as an app.
+Compare the finances of about 2,900 companies listed in the U.S.: five years of sales, profit, cash and value, by quarter, by year or year to date. It works in any browser on a phone or a computer, needs no account, and can be installed as an app.
 
 ![Microsoft, Apple and Nvidia compared](site/screen-wide.png)
 
@@ -32,5 +32,13 @@ To try it on a computer, install [Node](https://nodejs.org) 22 or later and run 
 ## Where the figures come from
 
 From the quarterly and annual reports that companies file with the SEC. They are gathered automatically and can contain mistakes, so check a company's own report before you act on them. This is information, not investment advice.
+
+How they are worked out:
+
+- **Fourth quarter.** Companies file three quarterly reports and one for the whole year, so the fourth quarter is the year minus the other three. Earnings per share can't be subtracted that way and are worked out from profit and share count. Tried on 7,656 fourth quarters that companies did publish, 88 in 100 come out within a cent and 99 in 100 within 25 cents.
+- **Corrections.** When a later report changes an older figure, the newest one counts. Share counts and earnings per share follow later share splits.
+- **After a sale.** When a company sells a part of itself, later reports leave that part out of older quarters, sometimes for sales only. Costs and profits that still include it are then left out, because they don't belong beside those sales.
+- **Slips in the reports.** A missing minus sign, a misplaced decimal point or shares counted in thousands are put right only where other figures in the company's own reports show it.
+- **Net income** is the part that belongs to the company's own shareholders.
 
 The lettering is IBM Plex Sans, used under the [SIL Open Font License](site/fonts/LICENSE.txt).

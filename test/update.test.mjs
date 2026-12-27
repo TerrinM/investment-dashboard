@@ -1,4 +1,4 @@
-import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import zlib from "node:zlib";
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import zlib from "node:zlib"; import { spawnSync } from "node:child_process";
 import { joinFacts, usable, bySize, pack, unpack, newestReport, mainTicker, withReports, filedUnder, recentQuarters, record, newFilings, newcomers } from "../update/update.mjs"; import { extract } from "../update/extract.mjs";
 const real = (t) => JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`./fixtures/${t}.json.gz`, import.meta.url))));
 
@@ -78,6 +78,10 @@ test("a new ticker or name is taken over, and the old ticker still finds the com
   let r = await go(seen({ tickers: ["MCRO"], name: "MICRO WORLD INC" })); assert.deepEqual([r.t, r.n, r.renamed], ["MCRO", "Micro World", ["MSFT → MCRO"]]); assert.ok(r.words.split(" ").includes("msft")); assert.equal(r.v, was.v);
   r = await go(seen({ tickers: ["TAKEN"] })); assert.equal(r.t, "MSFT", "never two companies under one ticker"); r = await go(seen({ tickers: ["MSFT-PA", "MSFT"] })); assert.deepEqual([r.t, r.n, r.renamed], ["MSFT", "Microsoft", []]);
 });
+test("a former name is added to the search words, once", async () => {
+  const was = { ...before(), t: "MCRO" }, subs = list({ tickers: ["MCRO"], name: "MICRO WORLD INC", formerNames: [{ name: "MICROSOFT CORP", from: "1986-03-13T05:00:00.000Z", to: "2026-07-30T04:00:00.000Z" }], filings: { recent: { form: ["10-Q"], accessionNumber: [was.r[0]], reportDate: ["2026-06-30"], filingDate: ["2026-07-29"] } } }), go = async (r) => (await newFilings([r], { ask: async (url) => (url.includes("/submissions/") ? subs : null), today: "2026-08-01" })).all[0];
+  const once = await go(was); assert.deepEqual([once.n, once.words], ["Micro World", "windows microsoft"]); assert.deepEqual((await go(once)).words, "windows microsoft"); assert.equal(record(real("MSFT"), subs, null, "2026-08-01").words.split(" ").at(-1), "microsoft", "also when it is new on the list");
+});
 
 const COSTCO = { cik: "0000909832", name: "COSTCO WHOLESALE CORP /NEW", tickers: ["COST"], exchanges: ["Nasdaq"], sic: "5331", filings: { recent: { form: ["10-Q"], accessionNumber: ["0000909832-26-000185"], reportDate: ["2026-11-22"], filingDate: ["2026-12-16"] } } }, filer = (cik, val) => ({ cik, val });
 test("a company that is new on an exchange joins the list at the end", async () => {
@@ -95,3 +99,17 @@ test("a company that moves to a new SEC number keeps its place and its history, 
   const next = await newFilings([{ ...now, r: ["older", "2026-08-01"] }], { ask, today: "2026-11-03" }); assert.deepEqual(next.changed, ["XOM"]); assert.equal(next.all[0].e.length, now.e.length); assert.equal(next.all[0].from, 34088);
   const none = await newcomers([{ ...was, r: ["later", "2026-11-05"] }], { ask, today: "2026-12-27", filers: [filer(77, 4e11)] }); assert.deepEqual([none.moved, none.added], [[], []], "not when the number on the list has the newer report");
 });
+
+// ---- building everything from SEC files that are already there, in a copy of the program ----
+const building = (companies) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "build-")), put = (f, x) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), typeof x === "string" ? x : zlib.gzipSync(JSON.stringify(x))); };
+  try {
+    fs.cpSync(new URL("../update", import.meta.url), path.join(dir, "update"), { recursive: true }); put("sec/pick.json", '{"float":{}}'); put("site/data/index.json", "what was there"); fs.mkdirSync(path.join(dir, "sec/facts"), { recursive: true });
+    for (const [subs, facts] of companies) { put(`sec/subs/${+subs.cik}.json.gz`, subs); if (facts) put(`sec/facts/${+subs.cik}.json.gz`, facts); }
+    const run = spawnSync(process.execPath, [path.join(dir, "update/update.mjs"), "--from", path.join(dir, "sec")], { encoding: "utf8" }), at = path.join(dir, "site/data"); return { run, files: Object.fromEntries(fs.readdirSync(at).map((f) => [f, fs.readFileSync(path.join(at, f), "utf8")])) };
+  } finally { fs.rmSync(dir, { recursive: true }); }
+};
+test("the figures can be built from SEC files that are already there, the largest company first", () => {
+  const { run, files } = building([[COSTCO, real("COST")], [list(), real("MSFT")]]); assert.deepEqual([run.stderr, run.status], ["", 0]); const all = unpack(files); assert.deepEqual(all.map((r) => [r.t, r.n]), [["MSFT", "Microsoft"], ["COST", "Costco"]]); assert.equal(all[0].v.rev.at(-1), 92279); assert.ok(JSON.parse(files["start.json"]).companies.MSFT);
+});
+test("when nothing can be read from them, what was there stays", () => { const { run, files } = building([[COSTCO, { cik: 909832, facts: {} }]]); assert.equal(run.status, 1); assert.match(run.stderr, /nothing was changed/); assert.deepEqual(files, { "index.json": "what was there" }); });

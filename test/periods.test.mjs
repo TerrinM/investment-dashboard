@@ -63,6 +63,11 @@ test("money is written the way people read it", () => {
   assert.equal(axisUsd(50000), "$50B"); assert.equal(axisUsd(2500), "$2.5B"); assert.equal(axisUsd(-200), "−$200M"); assert.equal(axisUsd(0), "$0");
   assert.equal(pct(49.8), "50%"); assert.equal(pct(2.34, 1), "2.3%"); assert.equal(change(102.7), "+103%"); assert.equal(change(-3.2), "−3%"); assert.equal(change(0.2), "0%"); assert.equal(dollars(4.92), "$4.92"); assert.equal(dollars(-0.076), "−$0.08"); assert.equal(times(24.42), "24.4×"); assert.equal(times(null), "–");
 });
+test("large figures have commas, and the minus sign comes before the dollar sign, on the axis too", () => {
+  assert.equal(pct(3091.2), "3,091%"); assert.equal(pct(-12500), "−12,500%"); assert.equal(change(1466.4), "+1,466%"); assert.equal(change(-1000.2), "−1,000%"); assert.equal(dollars(1234.5), "$1,234.50"); assert.equal(dollars(-6177), "−$6,177.00"); assert.equal(times(1520.34), "1,520.3×");
+  const axis = (id, v) => METRICS.find((m) => m.id === id).axis(v); assert.equal(axis("eps", -1000), "−$1,000"); assert.equal(axis("eps", -1), "−$1"); assert.equal(axis("eps", 0.5), "$0.50"); assert.equal(axis("eps", -2.5), "−$2.50"); assert.equal(axis("eps", 0), "$0");
+  assert.equal(axis("g", 7500), "+7,500%"); assert.equal(axis("gm", 5000), "5,000%"); assert.equal(axis("rev", 1200000), "$1.2T");
+});
 
 const COST = real("COST", "Costco");
 test("the heading says whose months differ", () => {

@@ -91,6 +91,10 @@ test("nothing is wider than the screen on a phone, a side panel or a laptop", as
   const saved = { list: ["MSFT", "AAPL", "NVDA", "BRK.B", "PM", "TSLA"], on: ["MSFT", "AAPL", "NVDA", "BRK.B", "PM", "TSLA"] };
   for (const width of [360, 400, 720, 1024]) { const page = await open(t, { viewport: { width, height: 800 }, saved }); for (const view of ["Lines", "Bars", "Table"]) { await button(page, view).click(); assert.equal(await wide(page), null, `${view} at ${width}`); } await button(page, "Lines").click(); await button(page, "Open Revenue large").click(); assert.equal(await wide(page), null, `large view at ${width}`); }
 });
+test("on a phone long company names break into lines and are not cut off", async (t) => {      // NexPoint Diversified Real Estate Trust, seen beside two others
+  const own = await serve(); t.after(() => own.close()); const page = await open(t, { url: own.url, viewport: { width: 390, height: 844 } }); await page.waitForSelector("#worth thead th");
+  const cut = await page.evaluate(() => { const th = [...document.querySelectorAll("#worth thead th")].slice(1); th[0].textContent = "Biopharmaceuticals International"; th[2].textContent = "NexPoint Diversified Real Estate Trust"; return th.map((x) => x.scrollWidth - x.clientWidth); }); assert.deepEqual(cut, [0, 0, 0]);
+});
 test("refresh is always in view, and a table shows that earlier columns are hidden", async (t) => {
   const page = await open(t, { viewport: { width: 1280, height: 720 } }), b = await page.locator("#refresh").boundingBox(); assert.ok(b.y + b.height <= 720, "Refresh is below the screen"); await page.locator("aside").evaluate((e) => e.scrollTo(0, 9999)); const last = await page.locator("#tab-books").boundingBox(), foot = await page.locator("aside footer").boundingBox(); assert.ok(last.y + last.height <= foot.y + 1, "the last choice is hidden under Refresh");
   const box = page.locator("#books .scroll"); assert.equal(await box.evaluate((e) => e.classList.contains("cut")), true); await box.evaluate((e) => e.scrollTo(0, 0)); await page.waitForFunction(() => !document.querySelector("#books .scroll").classList.contains("cut"));

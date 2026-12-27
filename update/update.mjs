@@ -4,7 +4,7 @@
 //   node update/update.mjs --only A,B      look at a few companies only
 //   node update/update.mjs --from FOLDER   build site/data from SEC files that are already downloaded
 import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import { execFile } from "node:child_process"; import { fileURLToPath } from "node:url"; import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { extract } from "./extract.mjs"; import { displayName, searchWords } from "./names.mjs";
+import { extract } from "./extract.mjs"; import { displayName, searchWords, formerNames } from "./names.mjs";
 const DATA = new URL("../site/data/", import.meta.url), PER_FILE = 90, FIRST = ["MSFT", "AAPL", "NVDA"];
 // companies that moved to a new SEC number: new number → old number
 const MOVED = { 2115436: 34088, 2012383: 1364742, 1996862: 1144519, 2011641: 1832433, 2013745: 1340122, 1981792: 1498828, 1993004: 73088, 2074176: 1602065, 1999001: 811532, 2152623: 1593538, 2041610: 813828 };
@@ -41,12 +41,14 @@ const inFacts = (facts, id) => ["Assets", "NetIncomeLoss", "ProfitLoss", "Stockh
 export function mainTicker(tickers) { const t = tickers?.[0] ?? "", base = t.replace(/-(P[A-Z]{0,2}|W[A-Z]*|UN?|RT?)$/, ""); return !t || (base !== t && !tickers.includes(base)) ? null : base.replace("-", "."); }
 const TICKERS = { 96021: ["SYY"], 1232582: ["AHT"] };      // Sysco is between two SEC numbers: a new parent company took over in December 2026 and the old one lost its ticker
 const SKIP = new Set([1376986, 70502, 823277, 1553079, 7323]);      // only bonds, preferred shares or partnership units on an exchange: TVA, National Rural Utilities, CHS, Empire State Realty OP, Entergy Arkansas
+function now() { return new Date().toISOString().slice(0, 10); }
 /** One company's record, or null if it should not be listed. */
-export function record(facts, subs, older) {
+export function record(facts, subs, older, today = now()) {
   const names = TICKERS[facts.cik] ?? subs.tickers, t = mainTicker(names); if (!t || SKIP.has(facts.cik)) return null;
   const r = extract(older ? joinFacts(older, facts) : facts); if (!usable(r, subs)) return null;
-  const last = newestReport(subs); return { t, n: displayName(subs.name, names[0]), ...r, cik: r.cik || +subs.cik, ...(last && inFacts(facts, last.id) && { r: [last.id, last.filed] }), words: searchWords(names[0], names) };
+  const last = newestReport(subs), n = displayName(subs.name, names[0]); return { t, n, ...r, cik: r.cik || +subs.cik, ...(last && inFacts(facts, last.id) && { r: [last.id, last.filed] }), words: withFormer(searchWords(names[0], names), n, subs, today) };
 }
+const withFormer = (words, n, subs, today) => [words, ...formerNames(subs, `${n} ${words}`, today)].filter(Boolean).join(" ");
 
 const read = (f) => { const b = fs.readFileSync(f); return JSON.parse(b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b); };
 async function save(all, made) {
@@ -75,7 +77,7 @@ export function poorer(was, now) {
 }
 const QUIET = 24;      // this many companies in a row without an answer: the SEC is not talking to us now
 const days = (from, to) => (Date.parse(to) - Date.parse(from)) / 864e5, at10 = (c) => String(c).padStart(10, "0"), subsOf = (ask, c) => ask(`https://data.sec.gov/submissions/CIK${at10(c)}.json`), factsOf = (ask, c) => ask(`https://data.sec.gov/api/xbrl/companyfacts/CIK${at10(c)}.json`), summary = (ask, x) => ask(`https://data.sec.gov/api/xbrl/frames/us-gaap/${x}.json`);
-const now = () => new Date().toISOString().slice(0, 10), eight = (work) => Promise.all(Array.from({ length: 8 }, work));
+const eight = (work) => Promise.all(Array.from({ length: 8 }, work));
 
 /** Looks for reports that are not in yet. ask(url) gives the SEC's answer, or null. Gives back all companies, and the tickers that
  *  changed, got no answer, are held back because old figures would be lost, or are gone from the exchanges. */
@@ -88,6 +90,7 @@ export async function newFilings(was, { only, ask = get, today = now() } = {}) {
       const t = names.includes(old.t.replace(".", "-")) ? old.t : mainTicker(names), n = displayName(subs.name, names[0]);
       if (t && t !== old.t && !taken.has(t)) { renamed.push(`${old.t} → ${t}`); taken.add(t); old = { ...old, t, n, words: [old.words, old.t.toLowerCase()].filter(Boolean).join(" ") }; } else if (t === old.t && n !== old.n) { renamed.push(`${old.n} → ${n}`); old = { ...old, n }; } all[i] = old;
     }
+    const words = withFormer(old.words, old.n, subs, today); if (words !== old.words) all[i] = old = { ...old, words };
     if (last.id === old.r?.[0]) continue; let facts = await factsOf(ask, old.cik); if (!facts) { failed.push(old.t); continue; }
     const at = under.get(last.id), co = [...new Set([...(old.co ?? []), ...(at && at !== old.cik ? [at] : [])])]; for (const c of co) { const other = await factsOf(ask, c); if (other) facts = withReports(facts, other, subs); }
     if (!inFacts(facts, last.id)) continue;      // filed, but the SEC has not read the figures in yet: try again next time
@@ -108,7 +111,7 @@ export async function newcomers(was, { filers, ask = get, today = now() }) {
 
 if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; }, today = new Date().toISOString().slice(0, 16) + "Z";
-  if (arg("--from")) { const all = await fromFolder(arg("--from")), files = await save(all, today); console.log(all.length, "companies,", Object.keys(files).length, "files,", (Object.values(files).reduce((t, x) => t + x.length, 0) / 1e6).toFixed(1), "MB"); }
+  if (arg("--from")) { const all = await fromFolder(arg("--from")); if (!all.length) { console.error("No figures found there; nothing was changed."); process.exit(1); } const files = await save(all, today); console.log(all.length, "companies,", Object.keys(files).length, "files,", (Object.values(files).reduce((t, x) => t + x.length, 0) / 1e6).toFixed(1), "MB"); }
   else {
     const files = Object.fromEntries(fs.readdirSync(DATA).map((f) => [f, fs.readFileSync(new URL(f, DATA), "utf8")])), found = await newFilings(unpack(files), { only: arg("--only")?.split(",") }), { failed, silent } = found; let { all } = found;
     if (silent || failed.length > all.length / 4) { console.error("The SEC did not answer for", failed.length, "companies; nothing was changed."); process.exit(1); }

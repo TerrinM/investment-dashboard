@@ -1,5 +1,5 @@
 // Every measure on the dashboard, and how it is worked out from quarterly figures.
-import { usd, axisUsd, pct, change, dollars } from "./format.js";
+import { usd, axisUsd, pct, change, dollars, axisDollars } from "./format.js";
 import { lastQuarter } from "./periods.js";
 /** A fiscal year ("2025") or a year to date ("2025.3", three quarters) as the figures filed for it are named; null for any other stretch. */
 const filedAs = (r, w) => { const f = r.f0 + w[0], n = w.length; return f % 4 || n < 2 || n > 4 ? null : n === 4 ? f / 4 : `${f / 4}.${n}`; };
@@ -20,7 +20,7 @@ const free = (r, w) => minus(sum(r, "ocf", w), sum(r, "cx", w));
 const net = (r, w) => (r.bank ? null : minus(end(r, "cash", w), end(r, "debt", w)));
 const onEquity = (r, w) => { const t = year(r, w); if (!t) return null; const a = end(r, "eq", w), b = r.v.eq?.[w.at(-1) - 4] ?? a; return share(sum(r, "ni", t), a == null || a <= 0 || b <= 0 ? null : (a + b) / 2); };
 
-const money = { kind: "money", say: usd, axis: axisUsd }, percent = { kind: "percent", say: (v) => pct(v), axis: (v) => pct(v, v % 1 ? 1 : 0) }, growth = { kind: "growth", say: (v) => change(v), axis: (v) => (v ? change(v, v % 1 ? 1 : 0) : "0%") }, each = { kind: "money", say: dollars, axis: (v) => "$" + (v % 1 ? v.toFixed(2) : v) };
+const money = { kind: "money", say: usd, axis: axisUsd }, percent = { kind: "percent", say: (v) => pct(v), axis: (v) => pct(v, v % 1 ? 1 : 0) }, growth = { kind: "growth", say: (v) => change(v), axis: (v) => (v ? change(v, v % 1 ? 1 : 0) : "0%") }, each = { kind: "money", say: dollars, axis: axisDollars };
 /** True when a period cuts through a total that was shared out over several quarters, so its own part is an estimate. */
 const rough = (uses, back) => (r, w) => uses.some((k) => { const e = r.est?.[k]; return e && [w, ...(back ? [w.map((i) => i - 4)] : [])].some((q) => q.some((i) => e.includes(i)) && (k === "sh" || k === "eps" || e.includes(q[0] - 1) || e.includes(q.at(-1) + 1))); });
 export const METRICS = [
