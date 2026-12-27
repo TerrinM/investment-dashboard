@@ -8,7 +8,7 @@ Compare the finances of about 2,900 companies listed in the U.S.: five years of 
 
 ## Sharing and installing
 
-Press **Share** in the dashboard. The link opens on the same companies, dates and charts that you are looking at. The same panel says how to install the dashboard as an app on the device you are using.
+Press **Share** in the dashboard. The link opens on the same companies, dates and charts that you are looking at. The same panel says how to install the dashboard as an app on the device you are using. Without a connection it still opens, with the figures from your last visit.
 
 ## How it stays up to date
 
