@@ -9,8 +9,9 @@ const CHECK = '<svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><path d="M
 const KEY = "investment-dashboard";
 const PRICES = { MSFT: [466.63, "2026-12-24"], AAPL: [345.67, "2026-12-24"], NVDA: [141.83, "2026-12-24"] };      // closing prices to start with
 let state = START, made = "", hover = null, big = null, editing = null, draft = "", D = null, downloads = null;
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 /** A change someone makes: shown and saved. A link they came in on has then done its work. */
-function set(change) { state = clean({ ...state, ...change }); hover = null; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} if (isLink(location.hash)) history.replaceState(null, "", location.pathname + location.search); paint(); }
+function set(change) { state = clean({ ...state, ...change }); hover = null; keep(); if (isLink(location.hash)) history.replaceState(null, "", location.pathname + location.search); paint(); }
 const flip = (a, x) => (a.includes(x) ? a.filter((y) => y !== x) : [...a, x]), priceOf = (t) => [state.prices[t], PRICES[t]].filter(Boolean).sort((a, b) => (a[1] < b[1] ? 1 : -1))[0] ?? null;
 const day = (d, year = true) => { const [y, m, n] = d.split("-").map(Number); return new Date(y, m - 1, n).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(year && { year: "numeric" }) }); }, today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-"); };
 const checked = () => "Filings checked " + new Date(made).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).replaceAll(" ", "\u00a0");
@@ -198,9 +199,9 @@ document.addEventListener("scroll", (e) => e.target.classList?.contains("scroll"
 const sizes = new ResizeObserver(() => { fit(); worth(); allColumns(); }); document.fonts.addEventListener("loadingdone", allColumns); sizes.observe(document.querySelector("main")); sizes.observe($("big"));
 
 // ---- starting ----
-/** Loads the companies on the list. One that no longer exists leaves it. */
+/** Loads the companies on the list. One that has left the exchanges since leaves the list too. */
 async function fill() {
-  try { const gone = await load(state.list); if (gone.length) state = clean({ ...state, list: state.list.filter((t) => !gone.includes(t)) }); } catch { hint("Some companies couldn’t be loaded. Check the connection, then press Refresh."); } paint();
+  try { const gone = await load(state.list), many = gone.length > 1; if (gone.length) { state = clean({ ...state, list: state.list.filter((t) => !gone.includes(t)) }); if (!isLink(location.hash)) keep(); hint(`${list(gone)} ${many ? "are" : "is"} no longer in the figures, so ${many ? "they were" : "it was"} taken off your list.`); } } catch { hint("Some companies couldn’t be loaded. Check the connection, then press Refresh."); } paint();
 }
 async function boot(kept) {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {} state = kept?.state ? clean({ ...saved, ...kept.state }) : opened(saved, location.hash);

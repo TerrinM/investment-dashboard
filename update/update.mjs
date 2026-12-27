@@ -1,5 +1,7 @@
 // Gathers the figures the dashboard shows. usage:
-//   node update/update.mjs                 look for new filings and update site/data
+//   node update/update.mjs                 look for new reports and update site/data; on Sundays also for new companies
+//   node update/update.mjs --new           look for new companies on any day
+//   node update/update.mjs --only A,B      look at a few companies only
 //   node update/update.mjs --from FOLDER   build site/data from SEC files that are already downloaded
 import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import { execFile } from "node:child_process"; import { fileURLToPath } from "node:url"; import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 import { extract } from "./extract.mjs"; import { displayName, searchWords } from "./names.mjs";
@@ -25,12 +27,14 @@ export const usable = (r, subs) => !!r && !["6221", "6770"].includes(subs.sic) &
 /** Market value held by the public, for ordering. Where it is missing or in the wrong unit, sales and equity stand in for it. */
 export function bySize(r, value) { const rev = (r.v.rev ?? []).slice(-4).reduce((t, x) => t + (x ?? 0), 0), eq = Math.abs((r.v.eq ?? []).at(-1) ?? 0); return value > 30 * rev && value > 60 * eq ? 8 * rev : value < 0.1 * eq && value < 0.1 * rev ? rev + 1.5 * eq : value; }
 export function newestReport(subs) { const f = subs.filings?.recent; const i = f ? f.form.findIndex((x) => x === "10-Q" || x === "10-K") : -1; return i < 0 ? null : { id: f.accessionNumber[i], end: f.reportDate[i], filed: f.filingDate[i] }; }
+/** The data files. A company stays in the file it was in (k); a new one takes the first free place. */
 export function pack(all, per, made) {
-  const out = {}, name = (k) => `c${String(k).padStart(2, "0")}.json`;
-  for (let k = 0; k * per < all.length; k++) out[name(k)] = JSON.stringify(Object.fromEntries(all.slice(k * per, (k + 1) * per).map(({ words, ...r }) => [r.t, r])));
-  out["index.json"] = JSON.stringify({ made, companies: all.map((r, i) => [r.t, r.n, Math.floor(i / per), r.words ?? "", r.cik]) }); return out;
+  const out = {}, parts = [], full = new Map(), count = (k) => full.set(k, (full.get(k) ?? 0) + 1), name = (k) => `c${String(k).padStart(2, "0")}.json`; let free = 0; for (const r of all) if (r.k != null) count(r.k);
+  const at = all.map((r) => { if (r.k != null) return r.k; while ((full.get(free) ?? 0) >= per) free++; count(free); return free; }); all.forEach((r, i) => ((parts[at[i]] ??= {})[r.t] = bare(r))); parts.forEach((p, k) => (out[name(k)] = JSON.stringify(p)));
+  out["index.json"] = JSON.stringify({ made, companies: all.map((r, i) => [r.t, r.n, at[i], r.words ?? "", r.cik]) }); return out;
 }
-export const unpack = (files) => { const { companies } = JSON.parse(files["index.json"]), parts = {}; return companies.map(([t, , k, words]) => ({ ...(parts[k] ??= JSON.parse(files[`c${String(k).padStart(2, "0")}.json`]))[t], words })); };
+const bare = ({ words, k, ...r }) => r;
+export const unpack = (files) => { const { companies } = JSON.parse(files["index.json"]), parts = {}; return companies.map(([t, , k, words]) => ({ ...(parts[k] ??= JSON.parse(files[`c${String(k).padStart(2, "0")}.json`]))[t], words, k })); };
 
 const inFacts = (facts, id) => ["Assets", "NetIncomeLoss", "ProfitLoss", "StockholdersEquity"].some((t) => Object.values(facts.facts["us-gaap"]?.[t]?.units ?? {}).some((rows) => rows.some((r) => r.accn === id)));
 /** The ticker of the common shares. Some companies list a preferred share first (CMS-PB); some have nothing else on an exchange. */
@@ -46,7 +50,7 @@ export function record(facts, subs, older) {
 
 const read = (f) => { const b = fs.readFileSync(f); return JSON.parse(b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b); };
 async function save(all, made) {
-  const files = pack(all, PER_FILE, made); files["start.json"] = JSON.stringify({ made, companies: Object.fromEntries(FIRST.map((t) => all.find((r) => r.t === t)).filter(Boolean).map(({ words, ...r }) => [r.t, r])) });
+  const files = pack(all, PER_FILE, made); files["start.json"] = JSON.stringify({ made, companies: Object.fromEntries(FIRST.map((t) => all.find((r) => r.t === t)).filter(Boolean).map((r) => [r.t, bare(r)])) });
   fs.mkdirSync(DATA, { recursive: true }); for (const f of fs.readdirSync(DATA)) if (/^(c\d+|index|start)\.json$/.test(f) && !files[f]) fs.rmSync(new URL(f, DATA));
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(new URL(f, DATA), text); return files;
 }
@@ -69,26 +73,47 @@ async function get(url) {      // the SEC allows ten requests a second; this sta
 export function poorer(was, now) {
   const from = now.e.length < was.e.length ? "" : now.e[0], lost = (k) => was.e.filter((e, i) => e >= from && was.v[k]?.[i] != null && now.v[k]?.[now.e.indexOf(e)] == null).length; return now.e.at(-1) < was.e.at(-1) || lost("rev") > 2 || lost("ni") > 2;
 }
-const QUIET = 24, WEEK = 7 * 864e5;      // this many companies in a row without an answer: the SEC is not talking to us now
-/** Looks for reports that are not in yet. ask(url) gives the SEC's answer, or null. Gives back all companies, and the tickers that changed, got no answer, or are held back because old figures would be lost. */
-export async function newFilings(was, { only, ask = get, today = new Date().toISOString().slice(0, 10) } = {}) {
-  const all = [...was], queue = all.map((r, i) => i).filter((i) => !only || only.includes(all[i].t)), changed = [], failed = [], held = [], at10 = (c) => String(c).padStart(10, "0"), factsOf = (c) => ask(`https://data.sec.gov/api/xbrl/companyfacts/CIK${at10(c)}.json`); let misses = 0;
-  const under = filedUnder(await Promise.all(recentQuarters(today).flatMap((q) => [`Assets/USD/CY${q}I`, `NetIncomeLoss/USD/CY${q}`]).map((x) => ask(`https://data.sec.gov/api/xbrl/frames/us-gaap/${x}.json`))));
-  const work = async () => { for (let i; misses < QUIET && (i = queue.shift()) != null; ) { const old = all[i], subs = await ask(`https://data.sec.gov/submissions/CIK${at10(old.cik)}.json`), last = subs && newestReport(subs); misses = subs ? 0 : misses + 1; if (!subs) { failed.push(old.t); continue; } if (!last || last.id === old.r?.[0]) continue;
-    let facts = await factsOf(old.cik); if (!facts) { failed.push(old.t); continue; }
-    const at = under.get(last.id), co = [...new Set([...(old.co ?? []), ...(at && at !== old.cik ? [at] : [])])]; for (const c of co) { const other = await factsOf(c); if (other) facts = withReports(facts, other, subs); }
+const QUIET = 24;      // this many companies in a row without an answer: the SEC is not talking to us now
+const days = (from, to) => (Date.parse(to) - Date.parse(from)) / 864e5, at10 = (c) => String(c).padStart(10, "0"), subsOf = (ask, c) => ask(`https://data.sec.gov/submissions/CIK${at10(c)}.json`), factsOf = (ask, c) => ask(`https://data.sec.gov/api/xbrl/companyfacts/CIK${at10(c)}.json`), summary = (ask, x) => ask(`https://data.sec.gov/api/xbrl/frames/us-gaap/${x}.json`);
+const now = () => new Date().toISOString().slice(0, 10), eight = (work) => Promise.all(Array.from({ length: 8 }, work));
+
+/** Looks for reports that are not in yet. ask(url) gives the SEC's answer, or null. Gives back all companies, and the tickers that
+ *  changed, got no answer, are held back because old figures would be lost, or are gone from the exchanges. */
+export async function newFilings(was, { only, ask = get, today = now() } = {}) {
+  const all = [...was], queue = all.map((r, i) => i).filter((i) => !only || only.includes(all[i].t)), taken = new Set(all.map((r) => r.t)), changed = [], failed = [], held = [], dropped = [], renamed = []; let misses = 0;
+  const under = filedUnder(await Promise.all(recentQuarters(today).flatMap((q) => [`Assets/USD/CY${q}I`, `NetIncomeLoss/USD/CY${q}`]).map((x) => summary(ask, x))));
+  await eight(async () => { for (let i; misses < QUIET && (i = queue.shift()) != null; ) { let old = all[i]; const subs = await subsOf(ask, old.cik), last = subs && newestReport(subs); misses = subs ? 0 : misses + 1; if (!subs) { failed.push(old.t); continue; } if (!last) continue;
+    const names = TICKERS[old.cik] ?? subs.tickers ?? [], age = days(last.filed, today); if (age > 400 || (!names.length && age > 130)) { dropped.push(old.t); all[i] = null; continue; }
+    if (names.length) {
+      const t = names.includes(old.t.replace(".", "-")) ? old.t : mainTicker(names), n = displayName(subs.name, names[0]);
+      if (t && t !== old.t && !taken.has(t)) { renamed.push(`${old.t} → ${t}`); taken.add(t); old = { ...old, t, n, words: [old.words, old.t.toLowerCase()].filter(Boolean).join(" ") }; } else if (t === old.t && n !== old.n) { renamed.push(`${old.n} → ${n}`); old = { ...old, n }; } all[i] = old;
+    }
+    if (last.id === old.r?.[0]) continue; let facts = await factsOf(ask, old.cik); if (!facts) { failed.push(old.t); continue; }
+    const at = under.get(last.id), co = [...new Set([...(old.co ?? []), ...(at && at !== old.cik ? [at] : [])])]; for (const c of co) { const other = await factsOf(ask, c); if (other) facts = withReports(facts, other, subs); }
     if (!inFacts(facts, last.id)) continue;      // filed, but the SEC has not read the figures in yet: try again next time
-    const r = record(facts, subs, MOVED[old.cik] && (await factsOf(MOVED[old.cik]))); if (!r) continue; if (poorer(old, r) && Date.parse(today) - Date.parse(last.filed) < WEEK) { held.push(old.t); continue; }
-    all[i] = { ...r, t: old.t, n: old.n, words: old.words, ...(co.length && { co }) }; changed.push(old.t); } };
-  await Promise.all(Array.from({ length: 8 }, work)); return { all, changed, failed, held, silent: misses >= QUIET };
+    const from = MOVED[old.cik] ?? old.from, r = record(facts, subs, from && (await factsOf(ask, from))); if (!r) continue; if (poorer(old, r) && age < 7) { held.push(old.t); continue; }
+    all[i] = { ...r, t: old.t, n: old.n, words: old.words, k: old.k, ...(old.from && { from: old.from }), ...(co.length && { co }) }; changed.push(old.t); } });
+  return { all: all.filter(Boolean), changed, failed, held, dropped, renamed, silent: misses >= QUIET };
+}
+
+const LEAST = 25e7, BIG = 350, EXCHANGES = ["Nasdaq", "NYSE", "CBOE", "TXSE"];      // $250 million in assets; $350 million in a year's sales and one and a half times equity: 19 in 20 companies on the first list are larger
+/** Looks for companies that are not on the list: new on an exchange, or on the list under an SEC number they have left. filers: everyone's total assets, from the SEC's summaries. */
+export async function newcomers(was, { filers, ask = get, today = now() }) {
+  const all = [...was], known = new Set([...all.flatMap((r) => [r.cik, r.from]), ...Object.values(MOVED)]), at = new Map(all.map((r, i) => [r.t, i])), queue = [...new Set(filers.filter((x) => x.val >= LEAST && !known.has(x.cik)).map((x) => x.cik))], added = [], moved = []; let misses = 0;
+  await eight(async () => { for (let c; misses < QUIET && (c = queue.shift()) != null; ) { const subs = await subsOf(ask, c), last = subs && newestReport(subs), t = subs && mainTicker(TICKERS[c] ?? subs.tickers); misses = subs ? 0 : misses + 1; if (!t || !last || days(last.filed, today) > 200 || !subs.exchanges?.some((x) => EXCHANGES.includes(x))) continue;
+    const i = at.get(t), old = all[i]; if (old && last.filed <= (old.r?.[1] ?? "")) continue; const facts = await factsOf(ask, c), r = facts && record(facts, subs, old && (await factsOf(ask, old.cik))); if (!r) continue;
+    if (old) { all[i] = { ...r, words: old.words, k: old.k, from: old.cik }; moved.push(t); } else if ((r.v.rev ?? []).slice(-4).reduce((sum, x) => sum + (x ?? 0), 0) + 1.5 * Math.abs(r.v.eq?.at(-1) ?? 0) >= BIG) { at.set(t, all.push(r) - 1); added.push(t); } } });
+  return { all, added, moved };
 }
 
 if (isMainThread && process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; }, today = new Date().toISOString().slice(0, 16) + "Z";
   if (arg("--from")) { const all = await fromFolder(arg("--from")), files = await save(all, today); console.log(all.length, "companies,", Object.keys(files).length, "files,", (Object.values(files).reduce((t, x) => t + x.length, 0) / 1e6).toFixed(1), "MB"); }
   else {
-    const files = Object.fromEntries(fs.readdirSync(DATA).map((f) => [f, fs.readFileSync(new URL(f, DATA), "utf8")])), { all, changed, failed, held, silent } = await newFilings(unpack(files), { only: arg("--only")?.split(",") });
+    const files = Object.fromEntries(fs.readdirSync(DATA).map((f) => [f, fs.readFileSync(new URL(f, DATA), "utf8")])), found = await newFilings(unpack(files), { only: arg("--only")?.split(",") }), { failed, silent } = found; let { all } = found;
     if (silent || failed.length > all.length / 4) { console.error("The SEC did not answer for", failed.length, "companies; nothing was changed."); process.exit(1); }
-    await save(all, arg("--only") ? read(new URL("index.json", DATA)).made : today); console.log("New reports:", changed.join(", ") || "none", ...(held.length ? ["\nHeld back, old figures would be lost:", held.join(", ")] : []), ...(failed.length ? ["\nNo answer for:", failed.join(", ")] : []));
+    if (process.argv.includes("--new") || (!arg("--only") && new Date().getUTCDay() === 0)) { const filers = (await Promise.all(recentQuarters(today).map((q) => summary(get, `Assets/USD/CY${q}I`)))).filter(Boolean).flatMap((x) => x.data), more = await newcomers(all, { filers }); all = more.all; Object.assign(found, { added: more.added, moved: more.moved }); }
+    await save(all, arg("--only") ? read(new URL("index.json", DATA)).made : today); console.log(`${all.length} companies.`);
+    for (const [name, k] of [["New reports", "changed"], ["New on the list", "added"], ["Moved to a new SEC number", "moved"], ["New ticker or name", "renamed"], ["Gone from the exchanges", "dropped"], ["Held back, because old figures would be lost", "held"], ["No answer for", "failed"]]) if (found[k]?.length || k === "changed") console.log(`${name}: ${found[k].join(", ") || "none"}.`);
   }
 }

@@ -24,6 +24,17 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="fonts/plex-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="app.js">
+<link rel="modulepreload" href="data.js">
+<link rel="modulepreload" href="periods.js">
+<link rel="modulepreload" href="metrics.js">
+<link rel="modulepreload" href="format.js">
+<link rel="modulepreload" href="chart.js">
+<link rel="modulepreload" href="search.js">
+<link rel="modulepreload" href="picture.js">
+<link rel="modulepreload" href="choices.js">
+<link rel="modulepreload" href="share.js">
+<link rel="preload" href="data/start.json" as="fetch" type="application/json" crossorigin>
 </head>
 <body>
 <aside id="side" aria-label="Companies and charts">
@@ -53,7 +64,7 @@
     <summary>About the numbers</summary>
     <dl>
       <div><dt>Where they come from</dt><dd>The quarterly and annual reports companies file with the U.S. Securities and Exchange Commission (SEC). Money is in U.S. dollars.</dd></div>
-      <div><dt>Which companies</dt><dd id="many">The largest companies on U.S. exchanges that file quarterly reports. Foreign companies that report only once or twice a year aren’t included.</dd></div>
+      <div><dt>Which companies</dt><dd id="many">The largest companies on U.S. exchanges that file quarterly reports. A newly listed company joins after its first few reports. Foreign companies that report only once or twice a year aren’t included.</dd></div>
       <div><dt>When they change</dt><dd>When a company files a new report. The date beside Refresh says when new reports were last looked for, and Refresh brings in what has come since you opened the page.</dd></div>
       <div><dt>Share prices</dt><dd>Typed in, not live. Click a price in the company list to change it. Market value, price to earnings, price to sales and free cash flow yield are worked out from it.</dd></div>
       <div><dt>What you type and choose</dt><dd>Stays on this device. A link you share carries the companies, dates and typed prices on show, and nothing else.</dd></div>

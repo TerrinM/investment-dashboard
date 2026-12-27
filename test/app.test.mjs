@@ -10,6 +10,7 @@ test("everything the page loads by itself is kept for opening without a connecti
   const kept = [...read("sw.js").toString().match(/KEPT = \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]), files = fs.readdirSync(SITE, { recursive: true }).map(String).filter((f) => /\.(js|css|woff2|webmanifest|svg)$/.test(f) && f !== "sw.js");
   assert.deepEqual(kept.filter((f) => !f.startsWith("data/") && f !== "./").sort(), files.sort()); assert.ok(kept.includes("./") && kept.includes("data/start.json") && kept.includes("data/index.json"));
 });
+test("the page asks for all its programs at once, which opens it faster on a weak signal", () => { const early = [...read("index.html").toString().matchAll(/modulepreload" href="([^"]+)"/g)].map((x) => x[1]); assert.deepEqual(early.sort(), fs.readdirSync(SITE).filter((f) => f.endsWith(".js") && f !== "sw.js").sort()); });
 test("the page's own files are all there, and nothing comes from elsewhere", () => {
   const html = read("index.html").toString(), css = read("style.css").toString(); for (const [, f] of html.matchAll(/(?:href|src)="([^"#]+)"/g)) assert.ok(fs.existsSync(new URL(f, SITE)), f); for (const [, f] of css.matchAll(/url\(([^)]+)\)/g)) assert.ok(fs.existsSync(new URL(f, SITE)), f); assert.doesNotMatch(html + css, /(?:src|href)="https?:|url\(["']?https?:/);
 });

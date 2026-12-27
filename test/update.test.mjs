@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import zlib from "node:zlib";
-import { joinFacts, usable, bySize, pack, unpack, newestReport, mainTicker, withReports, filedUnder, recentQuarters, record, newFilings } from "../update/update.mjs"; import { extract } from "../update/extract.mjs";
+import { joinFacts, usable, bySize, pack, unpack, newestReport, mainTicker, withReports, filedUnder, recentQuarters, record, newFilings, newcomers } from "../update/update.mjs"; import { extract } from "../update/extract.mjs";
 const real = (t) => JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`./fixtures/${t}.json.gz`, import.meta.url))));
 
 test("a company that moved to a new SEC number keeps its history", () => {      // Exxon, July 2026
@@ -17,6 +17,10 @@ test("the largest companies come first, and a market value typed in the wrong un
 });
 test("a company that has just gone public, or filed its market value in millions, is placed by its sales and equity", () => {
   const rec = (rev, eq) => ({ v: { rev: Array(4).fill(rev / 4), eq: Array(4).fill(eq) } }); assert.ok(bySize(rec(20000, 40000), 0) > bySize(rec(5000, 7000), 3e4)); assert.ok(bySize(rec(5000, 6000), 326) > bySize(rec(900, 800), 2000)); assert.equal(bySize(rec(5000, 7000), 3e4), 3e4); assert.equal(bySize(rec(900, 800), 300), 300);
+});
+test("a company stays in its file when others leave, and a new one takes a free place", () => {
+  const all = Array.from({ length: 6 }, (_, i) => ({ t: "T" + i, n: "Name", cik: i, e: ["2026-09-30"], v: { rev: [i] } })), one = unpack(pack(all, 3, "x")), two = unpack(pack([...one.filter((r) => r.t !== "T1"), { t: "NEW", n: "New", cik: 9, e: ["2026-09-30"], v: { rev: [9] } }], 3, "y")), at = Object.fromEntries(two.map((r) => [r.t, r.k]));
+  assert.deepEqual(at, { T0: 0, T2: 0, T3: 1, T4: 1, T5: 1, NEW: 0 }); assert.deepEqual(two.map((r) => r.t), ["T0", "T2", "T3", "T4", "T5", "NEW"]); assert.equal("k" in JSON.parse(pack(two, 3, "z")["c00.json"]).NEW, false); assert.deepEqual(Object.keys(pack([...two, { t: "MORE", n: "More", cik: 10, e: [], v: {} }], 3, "z")).sort(), ["c00.json", "c01.json", "c02.json", "index.json"]);
 });
 test("data files hold every company once and can be read back", () => {
   const all = Array.from({ length: 7 }, (_, i) => ({ t: "T" + i, n: "Name " + i, cik: i, e: ["2026-09-30"], v: { rev: [i] }, words: i ? "" : "extra" })), out = pack(all, 3, "2026-12-27"); assert.deepEqual(Object.keys(out).sort(), ["c00.json", "c01.json", "c02.json", "index.json"]);
@@ -47,7 +51,7 @@ test("a company whose figures come without an SEC number gets it from its list o
 // ---- looking for new reports, with the SEC's answers played from files ----
 const NEW = { id: "0001193125-26-436133", filed: "2026-10-28" }, list = (over) => ({ cik: "0000789019", name: "MICROSOFT CORP", tickers: ["MSFT"], sic: "7372", filings: { recent: { form: ["10-Q"], accessionNumber: [NEW.id], reportDate: ["2026-09-30"], filingDate: [NEW.filed] } }, ...over });
 const only = (facts, keep) => ({ ...facts, facts: Object.fromEntries(Object.entries(facts.facts).map(([ns, tags]) => [ns, Object.fromEntries(Object.entries(tags).map(([t, x]) => [t, { units: Object.fromEntries(Object.entries(x.units).map(([u, rows]) => [u, rows.filter(keep)])) }]))])) });
-const before = () => ({ ...record(only(real("MSFT"), (r) => r.filed < NEW.filed), list()), n: "Microsoft", words: "windows" }), playing = (facts, subs = list()) => { const asked = []; return Object.assign(async (url) => { asked.push(url); return url.includes("/submissions/") ? subs : url.includes("/companyfacts/") ? facts : { data: [] }; }, { asked }); };
+const before = () => ({ ...record(only(real("MSFT"), (r) => r.filed < NEW.filed), list()), n: "Microsoft", words: "windows", r: ["0001193125-26-323660", "2026-07-29"] }), playing = (facts, subs = list()) => { const asked = []; return Object.assign(async (url) => { asked.push(url); return url.includes("/submissions/") ? subs : url.includes("/companyfacts/") ? facts : { data: [] }; }, { asked }); };
 
 test("a new report is read in, and the company keeps its name and place", async () => {
   const was = before(), other = { ...was, t: "SAME", cik: 5, r: [NEW.id, NEW.filed] }; assert.equal(was.v.rev.at(-1), 90007); const out = await newFilings([other, was], { ask: playing(real("MSFT")), today: "2026-10-29" });
@@ -63,4 +67,31 @@ test("an update that would lose old quarters is held back for a week", async () 
 test("when the SEC stops answering, the search ends early and says so", async () => {
   const was = before(), many = Array.from({ length: 400 }, (_, i) => ({ ...was, t: "T" + i, cik: i + 1 })); let n = 0; const ask = async () => { n++; return null; }, out = await newFilings(many, { ask, today: "2026-10-29" }); assert.equal(out.silent, true); assert.ok(n < 60, `${n} questions`); assert.deepEqual(out.changed, []);
   let k = 0; const now = await newFilings(many, { ask: async (url) => (url.includes("/submissions/") && ++k % 3 ? list({ filings: { recent: { form: [], accessionNumber: [], reportDate: [], filingDate: [] } } }) : null), today: "2026-10-29" }); assert.equal(now.silent, false, "a few without an answer are normal"); assert.ok(now.failed.length > 100);
+});
+test("a company that has left the exchanges leaves the list, but one that is only late with its report stays", async () => {
+  const was = before(), at = async (today, subs) => { const out = await newFilings([was], { ask: playing(null, subs), today }); return [out.dropped, out.all.length]; }, seen = (tickers) => list({ tickers, filings: { recent: { form: ["10-Q"], accessionNumber: [was.r[0]], reportDate: ["2026-06-30"], filingDate: ["2026-07-29"] } } });
+  assert.deepEqual(await at("2026-12-01", seen(["MSFT"])), [[], 1]); assert.deepEqual(await at("2026-11-20", seen([])), [[], 1], "no ticker, but it reported four months ago"); assert.deepEqual(await at("2026-12-10", seen([])), [["MSFT"], 0]);
+  assert.deepEqual(await at("2027-08-20", seen(["MSFT"])), [[], 1], "a year late"); assert.deepEqual(await at("2027-09-10", seen(["MSFT"])), [["MSFT"], 0]);
+});
+test("a new ticker or name is taken over, and the old ticker still finds the company", async () => {
+  const was = before(), other = { ...was, t: "TAKEN", cik: 5 }, seen = (over) => list({ filings: { recent: { form: ["10-Q"], accessionNumber: [was.r[0]], reportDate: ["2026-06-30"], filingDate: ["2026-07-29"] } }, ...over }), go = async (subs) => { const out = await newFilings([was, other], { ask: async (url) => (url.endsWith("0000789019.json") ? subs : null), today: "2026-08-01" }); return { ...out.all[0], renamed: out.renamed }; };
+  let r = await go(seen({ tickers: ["MCRO"], name: "MICRO WORLD INC" })); assert.deepEqual([r.t, r.n, r.renamed], ["MCRO", "Micro World", ["MSFT → MCRO"]]); assert.ok(r.words.split(" ").includes("msft")); assert.equal(r.v, was.v);
+  r = await go(seen({ tickers: ["TAKEN"] })); assert.equal(r.t, "MSFT", "never two companies under one ticker"); r = await go(seen({ tickers: ["MSFT-PA", "MSFT"] })); assert.deepEqual([r.t, r.n, r.renamed], ["MSFT", "Microsoft", []]);
+});
+
+const COSTCO = { cik: "0000909832", name: "COSTCO WHOLESALE CORP /NEW", tickers: ["COST"], exchanges: ["Nasdaq"], sic: "5331", filings: { recent: { form: ["10-Q"], accessionNumber: ["0000909832-26-000185"], reportDate: ["2026-11-22"], filingDate: ["2026-12-16"] } } }, filer = (cik, val) => ({ cik, val });
+test("a company that is new on an exchange joins the list at the end", async () => {
+  const was = before(), ask = playing(real("COST"), COSTCO), out = await newcomers([was], { ask, today: "2026-12-27", filers: [filer(909832, 9e10), filer(909832, 8e10), filer(789019, 6e11), filer(1, 1e6)] }); assert.deepEqual(out.added, ["COST"]); assert.equal(out.all[0], was); const c = out.all[1]; assert.deepEqual([c.t, c.n, c.cik, c.r], ["COST", "Costco", 909832, ["0000909832-26-000185", "2026-12-16"]]); assert.ok(c.v.rev.length > 20);
+  assert.equal(ask.asked.length, 2, "asks once about a new company, and never about one on the list or a tiny one");
+});
+test("what is not a company on a large exchange that reports every quarter stays out", async () => {
+  const go = async (over, facts = real("COST"), today = "2026-12-27") => (await newcomers([before()], { ask: playing(facts, { ...COSTCO, ...over }), today, filers: [filer(909832, 9e10)] })).added; assert.deepEqual(await go({}), ["COST"]);
+  assert.deepEqual(await go({ exchanges: ["OTC"] }), []); assert.deepEqual(await go({ exchanges: [], tickers: [] }), []); assert.deepEqual(await go({ tickers: ["COST-PA"] }), []); assert.deepEqual(await go({ sic: "6770" }), []); assert.deepEqual(await go({ filings: { recent: { form: ["20-F"], accessionNumber: ["1"], reportDate: ["2026-11-22"], filingDate: ["2026-12-16"] } } }), []); assert.deepEqual(await go({}, real("COST"), "2027-08-01"), []); assert.deepEqual(await go({}, null), []);
+});
+test("a company that moves to a new SEC number keeps its place and its history, also at the next report", async () => {      // Exxon's move of 2026, played as if nobody had written its new number down
+  const old = real("XOM"), fresh = { ...real("XOMNEW"), cik: 77 }, subs = { cik: "0000000077", name: "ExxonMobil Holdings Corporation", tickers: ["XOM"], exchanges: ["NYSE"], sic: "2911", filings: { recent: { form: ["10-Q"], accessionNumber: ["0002115436-26-000020"], reportDate: ["2026-09-30"], filingDate: ["2026-11-02"] } } };
+  const was = { ...record(old, { cik: "0000034088", name: "EXXON MOBIL CORP", tickers: ["XOM"], sic: "2911", filings: { recent: { form: ["10-Q"], accessionNumber: ["0000034088-26-000067"], reportDate: ["2026-03-31"], filingDate: ["2026-05-04"] } } }), words: "exxon mobil" }, ask = async (url) => (url.includes("/submissions/") ? subs : url.includes("0000034088") ? old : url.includes("0000000077") ? fresh : { data: [] });
+  const out = await newcomers([was], { ask, today: "2026-12-27", filers: [filer(77, 4e11)] }); assert.deepEqual([out.moved, out.added, out.all.length], [["XOM"], [], 1]); const now = out.all[0]; assert.deepEqual([now.t, now.cik, now.from, now.words], ["XOM", 77, 34088, "exxon mobil"]); assert.equal(now.v.rev.at(-1), 113164); assert.ok(now.e.length > 24);
+  const next = await newFilings([{ ...now, r: ["older", "2026-08-01"] }], { ask, today: "2026-11-03" }); assert.deepEqual(next.changed, ["XOM"]); assert.equal(next.all[0].e.length, now.e.length); assert.equal(next.all[0].from, 34088);
+  const none = await newcomers([{ ...was, r: ["later", "2026-11-05"] }], { ask, today: "2026-12-27", filers: [filer(77, 4e11)] }); assert.deepEqual([none.moved, none.added], [[], []], "not when the number on the list has the newer report");
 });
