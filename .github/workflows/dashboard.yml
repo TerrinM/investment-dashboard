@@ -1,4 +1,4 @@
-# Looks for new company reports every morning and puts the dashboard online.
+# Looks for new company reports and share prices every morning and puts the dashboard online.
 name: Dashboard
 
 on:
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   dashboard:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       LOOK: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[update figures]') }}
     environment:
@@ -41,6 +41,14 @@ jobs:
           set -o pipefail
           look() { node update/update.mjs | tee -a "$GITHUB_STEP_SUMMARY"; }
           look || { echo "Trying again in 11 minutes, after the SEC's own waiting time."; sleep 660; look; }
+
+      - name: Bring in share prices
+        if: env.LOOK == 'true'
+        continue-on-error: true # the prices of the day before stay
+        timeout-minutes: 30
+        run: |
+          set -o pipefail
+          node update/prices.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Check the new figures
         run: npm run check

@@ -12,3 +12,7 @@ test("nearly every company has recent sales or profit", () => {
   const year = new Date(Date.now() - 300 * 864e5).toISOString().slice(0, 10), bare = index.companies.filter((c) => { const r = of(c); return r.e.at(-1) < year || !["rev", "ni"].some((k) => r.v[k]?.slice(-2).some((x) => x != null)); }); assert.ok(bare.length < index.companies.length * 0.03, `${bare.length} without: ${bare.slice(0, 20).map((c) => c[0])}`);
 });
 test("the companies shown at first are the same in both places, and dated the same", () => { assert.equal(start.made, index.made); assert.match(index.made, /^\d{4}-\d\d-\d\dT\d\d:\d\dZ$/); for (const t of ["MSFT", "AAPL", "NVDA"]) assert.deepEqual(start.companies[t], of(index.companies.find((c) => c[0] === t)), t); });
+test("share prices, once they have come in, are real numbers with a date, for most companies", { skip: !fs.existsSync(new URL("prices.json", DATA)) }, () => {
+  const { day, prices } = read("prices.json"), known = index.companies.filter((c) => prices[c[0]] != null).length; assert.match(day, /^\d{4}-\d\d-\d\d$/); assert.ok(day < soon); assert.ok(known > index.companies.length / 2, `${known} of ${index.companies.length} companies`);
+  for (const [t, x] of Object.entries(prices)) { const [price, on = day] = [x].flat(); assert.ok(Number.isFinite(price) && price > 0, `${t} ${price}`); assert.ok(/^\d{4}-\d\d-\d\d$/.test(on) && on <= day, `${t} ${on}`); }
+});
