@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: "41 10 * * *" # 5:41 in the morning in New York, 6:41 in summer
   workflow_dispatch: # the "Run workflow" button on the Actions page
-  push:
+  push: # puts a change online; also looks for new reports when the message says [update figures]
     branches: [main]
 
 permissions:
@@ -20,6 +20,8 @@ jobs:
   dashboard:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      LOOK: ${{ github.event_name != 'push' || contains(github.event.head_commit.message, '[update figures]') }}
     environment:
       name: github-pages
       url: ${{ steps.online.outputs.page_url }}
@@ -34,7 +36,7 @@ jobs:
         run: npm test
 
       - name: Look for new reports
-        if: github.event_name != 'push'
+        if: env.LOOK == 'true'
         run: |
           set -o pipefail
           look() { node update/update.mjs | tee -a "$GITHUB_STEP_SUMMARY"; }
@@ -44,7 +46,7 @@ jobs:
         run: npm run check
 
       - name: Keep the new figures
-        if: github.event_name != 'push'
+        if: env.LOOK == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
