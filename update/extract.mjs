@@ -105,7 +105,7 @@ function splitEvents(shareRows, epsRows, covers) {
 
 // ---- the labels companies file each figure under ----
 const REVENUE = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "RegulatedAndUnregulatedOperatingRevenue", "RealEstateRevenueNet", "SalesRevenueGoodsNet", "GrossInvestmentIncomeOperating"];
-const OCF = "NetCashProvidedByUsedInOperatingActivities", ANCHORS = ["NetIncomeLoss", "ProfitLoss", ...REVENUE, OCF];
+const LENDING = "InterestIncomeExpenseNet", INTEREST = "InterestAndDividendIncomeOperating", OTHER = "NoninterestIncome", OCF = "NetCashProvidedByUsedInOperatingActivities", ANCHORS = ["NetIncomeLoss", "ProfitLoss", ...REVENUE, OCF];
 const PRETAX = ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments"];
 const NET_CAPEX = "PaymentsForProceedsFromProductiveAssets", CAPEX = ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PaymentsForCapitalImprovements", "PaymentsToAcquireOtherPropertyPlantAndEquipment", "PaymentsToAcquireMachineryAndEquipment", "PaymentsToExploreAndDevelopOilAndGasProperties", "PaymentsToAcquireOilAndGasPropertyAndEquipment", "PaymentsToAcquireOtherProductiveAssets", NET_CAPEX];
 const SOFTWARE = ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware"];
@@ -121,7 +121,7 @@ const or = (a, b) => a.map((v, i) => (Number.isNaN(v) ? b[i] : null) ?? v ?? b[i
 /** Money that flows through a period. The same sums work for quarters and for whole years. */
 function flows(get, orNone, profit) {
   const v = {}, dep = get("Depreciation"), amort = get("AmortizationOfIntangibleAssets"), splitUp = amort.some((x) => x != null);
-  v.rev = or(or(get("RevenuesNetOfInterestExpense"), get.total(...REVENUE, ["InterestIncomeExpenseNet", "NoninterestIncome"])), get("InterestAndDividendIncomeOperating"));
+  v.rev = or(or(get("RevenuesNetOfInterestExpense"), get.total(...REVENUE, [LENDING, OTHER])), get(INTEREST));
   v.cost = get("CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold");
   v.gp = get("GrossProfit");
   v.rd = get("ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost", "ResearchAndDevelopmentExpenseSoftwareExcludingAcquiredInProcessCost");
@@ -138,7 +138,7 @@ function flows(get, orNone, profit) {
 const TOTAL = { 1060391: "RevenueFromContractWithCustomerExcludingAssessedTax" };      // Republic Services: "Revenues" counts what its divisions sell each other
 const PROFITS = ["OperatingIncomeLoss", ...PRETAX], SPENT = ["CostsAndExpenses", "OperatingExpenses", "BenefitsLossesAndExpenses", "OperatingCostsAndExpenses"], COST = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"];
 /** Which label has the total revenue, where a report gives different figures under several: the one that equals costs plus profit. `inReport` has it for each report that settles it; `best` is
-    for the others: the label that has it nearly everywhere else, or, where costs and profit never tell, "Revenues", unless it is far smaller. Only the last seven years count. */
+    for the others: the label that has it nearly everywhere else, or, where costs and profit hardly ever tell, "Revenues", unless it is far smaller. Only the last seven years count. */
 function totalLabels(flow, beside, id) {
   const at = (t) => new Map(flow(t).filter((r) => span(r) >= 75).map((r) => [id(r), r.val])), sets = [PROFITS, SPENT, COST].map((l) => l.map(at)), gross = at("GrossProfit"), won = {}, lost = {}, seen = {}, reports = new Map(), more = (o, t) => { o[t] = (o[t] ?? 0) + 1; };
   const from = Math.max(...[...beside.values()].map(([[, , r]]) => day(r.end))) - 2650; let fair = 0;
@@ -149,7 +149,7 @@ function totalLabels(flow, beside, id) {
     for (const t of new Set(list.map(([t]) => t))) { more(seen, t); if (right.has(t)) { more(won, t); more(here, t); } else if (right.size) more(lost, t); }
   }
   const inReport = new Map(); for (const [accn, here] of reports) { const [t, ...others] = Object.keys(here); if (t && !others.length && here[t] >= 2) inReport.set(accn, t); }
-  const top = REVENUE.filter((t) => won[t]).sort((a, b) => won[b] - won[a])[0], best = top ? (won[top] >= 3 && won[top] >= 3 * (lost[top] ?? 0) ? top : null) : seen[REVENUE[0]] >= 8 && fair >= 0.9 * seen[REVENUE[0]] ? REVENUE[0] : null;
+  const top = REVENUE.filter((t) => won[t] >= 0.2 * seen[t]).sort((a, b) => won[b] - won[a])[0], best = top ? (won[top] >= 3 && won[top] >= 3 * (lost[top] ?? 0) ? top : null) : seen[REVENUE[0]] >= 8 && fair >= 0.9 * seen[REVENUE[0]] ? REVENUE[0] : null;
   return { best, inReport };
 }
 
@@ -206,7 +206,7 @@ function rightDates(F) {
 
 /** Mistakes in the filings that can be told from the figures themselves. */
 function repaired(F, cik) {
-  const out = { ...rightDates(F) }, usd = (t) => out[t]?.units?.USD ?? [], set = (t, rows) => { out[t] = { ...out[t], units: { ...out[t].units, USD: rows } }; }, flow = (t) => usd(t).filter((r) => r.start), id = (r) => r.accn + key(r);
+  const out = { ...rightDates(F) }, usd = (t) => out[t]?.units?.USD ?? [], set = (t, rows) => { out[t] = { ...out[t], units: { ...out[t]?.units, USD: rows } }; }, flow = (t) => usd(t).filter((r) => r.start), id = (r) => r.accn + key(r);
   signs(usd, set);
   if (usd(NET_CAPEX).some((r) => r.end > "2019" && r.val < 0)) delete out[NET_CAPEX];
   for (const t of CAPEX) if (flow(t).some((r) => r.val < 0)) set(t, usd(t).filter((r) => !(r.val < 0)));
@@ -222,6 +222,10 @@ function repaired(F, cik) {
   // a year's figure filed again under the dates of a quarter
   for (const t of Object.keys(out)) { const odd = flow(t).filter((r) => r.val && annual(r) && isQuarter(span(r))); if (!odd.length) continue;
     const years = new Set(flow(t).filter((r) => isYear(span(r))).map((r) => r.val)), bad = new Set(odd.filter((r) => years.has(r.val))); if (bad.size) set(t, usd(t).filter((r) => !bad.has(r))); }
+  // a bank whose other income is filed in two parts only, or its net interest income under another name
+  const ids = (t) => new Set(flow(t).map(id)), add = (t, rows) => { const there = ids(t), more = rows.filter((r) => !there.has(id(r))); if (more.length) set(t, [...usd(t), ...more]); };
+  const rest = new Map(flow("RevenueNotFromContractWithCustomer").map((r) => [id(r), r.val])), lent = ids(INTEREST); add(OTHER, flow(REVENUE[1]).filter((r) => rest.has(id(r)) && lent.has(id(r))).map((r) => ({ ...r, val: r.val + rest.get(id(r)) })));
+  const fees = ids(OTHER); add(LENDING, flow("InterestRevenueExpenseNet").filter((r) => fees.has(id(r))));
   // several revenue labels with different figures: only the one that has the total stays
   const besides = () => { const m = new Map(); for (const t of REVENUE) for (const r of flow(t)) (m.get(id(r)) ?? m.set(id(r), []).get(id(r))).push([t, r.val, r]); return m; };
   const only = (pick) => { const m = new Map(REVENUE.flatMap((t) => flow(t).filter((r) => pick(r) === t).map((r) => [id(r), [t, r.val]]))); for (const t of REVENUE) if (usd(t).length) set(t, usd(t).filter((r) => { const x = r.start && m.get(id(r)); return !x || x[0] === t || close(r.val, x[1], 0.001); })); };
@@ -232,6 +236,9 @@ function repaired(F, cik) {
     const apart = flow(t).flatMap((r) => other(r).map(([u, x]) => ({ u, r, x }))), wider = new Set(apart.filter(({ r, x }) => own.get(key(r)).some((o) => o.accn !== r.accn && close(o.val, x, 0.001))).map(({ u }) => u)); for (const { u, r, x } of apart) if (x < r.val) wider.delete(u); if (wider.size) kept[t] = usd(t).map((r) => { const total = r.start && other(r).find(([u]) => wider.has(u)); return total ? { ...r, val: total[1] } : r; }); }
   for (const t of Object.keys(kept)) set(t, kept[t]);
   if (best) only((r) => (inReport?.has(r.accn) ? null : best));
+  // a company that lets its buildings and has given no total for more than a year: the rent is its revenue, not the small fees beside it
+  const rent = flow("OperatingLeaseLeaseIncome").filter((r) => r.val > 0), last = Math.max(...rent.map((r) => day(r.filed))), late = (r) => day(r.filed) > last - 450, rate = (r) => r.val / span(r), least = (l) => 0.2 * l.map(rate).sort((a, b) => a - b)[l.length >> 1], now = least(rent.filter(late)), ever = least(rent), part = (r) => r.start && rate(r) < ever;
+  if (usd("RealEstateInvestmentPropertyNet").some(late) && [LENDING, INTEREST, ...REVENUE].every((t) => flow(t).every((r) => !late(r) || rate(r) < now))) { for (const t of REVENUE) if (usd(t).length) set(t, usd(t).filter((r) => !part(r))); add(REVENUE[0], rent.filter((r) => !part(r))); }
   return out;
 }
 
@@ -259,9 +266,9 @@ function newFootings(lists, all) {
 }
 
 /** The record, with every quarter on the footing of the quarters around it. `like` and `ly` hold, for the quarters and fiscal years where revenue stands on another footing than a year
-    earlier, the two figures that can be compared for growth; 0 where there are none. */
-export function extract(file, info = {}) {
-  const F = repaired(file.facts["us-gaap"] ?? {}, +file.cik), facts = { ...file, facts: { ...file.facts, "us-gaap": F } }, one = read(facts, info); if (!one) return null;
+    earlier, the two figures that can be compared for growth; 0 where there are none. `hand`: a share count found by hand, [millions, day]. */
+export function extract(file, info = {}, hand) {
+  const F = repaired(file.facts["us-gaap"] ?? {}, +file.cik), facts = { ...file, facts: { ...file.facts, "us-gaap": F } }, one = read(facts, info, { hand }); if (!one) return null;
   const { labels, running, ...first } = one; if (!labels.length) return first;
   const list = (t) => periods(F[t]?.units?.USD ?? []).filter((p) => p.start && span(p) >= 75 && span(p) <= 380), lists = labels.map(list), dates = newFootings(labels.map((t) => implied(list(t), (a, b) => a.val > 0 && b.val > 0 && !close(a.val, b.val))), REVENUE.map(list)), era = (filed) => { let k = 0; while (dates[k] <= day(filed)) k++; return k; };
   const told = labels.map((t) => quarters(implied(list(t), (a, b) => era(b.filed) > era(a.filed)), era)), same = (x, shown) => x > 0 && close(x / 1e6, shown, 0.001); let r = first;
@@ -271,7 +278,7 @@ export function extract(file, info = {}) {
     for (let i = mine.length - 1; i >= 0; i--) { const x = mine[i]; if (!x) continue; if (!x.eras.size) { blank.push(i); continue; }
       const now = Math.max(...x.eras.keys()), b = x.eras.get(now); if (now <= low) { low = now; ref = b; continue; }      // on a newer footing than a quarter after it: back to where that one stands
       const was = Math.max(...[...x.eras.keys()].filter((k) => k <= low)), a = x.eras.get(was); if (a > 0 && !close(a, b) && (was === low || off(a, ref) < off(b, ref))) drop.push({ end: r.e[i], from: dates[low] }); }
-    const alone = new Map(), again = () => { ({ labels: r.labels, running: r.running, ...r } = read(facts, info, { era, drop, blank, alone })); }; again();
+    const alone = new Map(), again = () => { ({ labels: r.labels, running: r.running, ...r } = read(facts, info, { era, drop, blank, alone, hand })); }; again();
     const mixed = (r.est?.rev ?? []).filter((i) => { const totals = lists.flat().map((p) => { const n = Math.round(span(p) / 91.3), z = r.e.findIndex((e) => near(e, p.end)); return { p, n, own: z - n < -1 || z < i || z - n >= i ? null : r.e.map((_, j) => j).slice(z - n + 1, z + 1) }; }).filter(({ p, n, own }) => own && n > 1 && close(p.val / 1e6, own.reduce((t, j) => t + r.v.rev[j], 0), 0.001));
       const kept = (own) => own.filter((j) => !r.est.rev.includes(j)); return totals.length && !totals.some(({ p, own }) => p.all.some((x) => x.val === p.val && kept(own).every((j) => stands(r, j).has(era(x.filed))))); });
     if (mixed.length) { blank.push(...mixed); again(); }      // estimated from a year on one footing and quarters on another
@@ -302,7 +309,7 @@ function gross(sets) {
 }
 
 const CONTINUING = ["rev", "cost", "gp", "rd", "sga", "oi", "pti", "tax"];      // lines that leave out what was sold
-function read(file, info, { era, drop = [], blank = [], alone = new Map() } = {}) {
+function read(file, info, { era, drop = [], blank = [], alone = new Map(), hand } = {}) {
   const F = file.facts["us-gaap"] ?? {}, dei = file.facts.dei ?? {}, kept = (r) => !r.start || span(r) > 300 || !drop.some((d) => day(r.filed) >= d.from && near(r.end, d.end)), rows = (tag, unit = "USD") => { const all = F[tag]?.units?.[unit] ?? []; return drop.length && unit === "USD" ? all.filter(kept) : all; };
   const once = (f) => { const m = new Map(); return (t) => m.get(t) ?? m.set(t, f(t)).get(t); }, P = once((t) => (era ? implied(periods(rows(t)), (a, b) => era(b.filed) > era(a.filed)) : periods(rows(t)))), Q = once((t) => quarters(P(t), era)), Y = once((t) => yearly(P(t)));
 
@@ -449,11 +456,25 @@ function read(file, info, { era, drop = [], blank = [], alone = new Map() } = {}
   v.eps?.forEach((x, i) => { if (x > 0 && v.ni[i] < 0 && v.sh?.[i] > 0 && ![COMMON, "NetIncomeLossAvailableToCommonStockholdersDiluted"].some((t) => on(Q(t), chain[i])?.val > 0)) { v.eps[i] = round(v.ni[i] / v.sh[i], 1e4); (est.eps ??= []).push(i); } });
   if (v.sh) v.sh = v.sh.map((x) => (x == null ? null : round(x, 1000)));
 
+  // ---- how many shares there are, where the front page has no count of all kinds together ----
+  let seen = so, unlisted;
+  if (!so) {
+    const last = chain.at(-1), newest = (t) => rows(t, "shares").filter((r) => !r.start && near(r.end, last)).reduce((a, r) => (a?.filed > r.filed ? a : r), null)?.val / 1e6;
+    const back = [1, 2, 3, 4].map((k) => N - k), plain = (i) => on(basic, chain[i]) / 1e6, mean = back.map(plain).find((x) => x > 0) ?? v.sh?.at(-1);      // the average without options, where there is one
+    const all = ["CommonStockSharesOutstanding", "SharesOutstanding"].map(newest).find((x) => x >= 0.92 * mean && x < 10 * mean); if (all) seen = [round(all, 1000), last];
+    // a large part may belong to owners whose shares aren't listed: they hold them in a company below this one, which reports all of its sales and debt. The average then counts the listed shares only
+    const profits = chain.slice(-8).flatMap((e, j, a) => { const mine = v.ni[N - a.length + j], x = ["ProfitLoss", "NetIncomeLoss"].map((t) => on(Q(t), e)?.val / 1e6).find(Number.isFinite); return x * mine > 0 && Math.abs(x) >= Math.abs(mine) ? [1 - mine / x] : []; });
+    const [own, whole, rest] = ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "MinorityInterest"].map((t) => held(t).at(-1)), equity = whole ?? (own != null && rest != null ? own + rest : null), theirs = Math.max(profits.length ? Math.min(...profits.slice(-2)) : 0, equity > 0 ? (own != null ? 1 - own / equity : (rest ?? 0) / equity) : 0);
+    if (theirs >= 0.15) { const full = all >= 1.15 * mean, i = full ? null : back.find((i) => plain(i) > 0 && v.sh?.[i] >= 1.15 * plain(i));      // the diluted average has them too, except in a quarter with a loss
+      unlisted = full || i != null ? "in" : "out"; if (i != null) seen = i < N - 1 ? [v.sh[i], chain[i]] : undefined; }
+  }
+  const told = hand && [round(hand[0] * factor(hand[1]), 1000), ...hand.slice(1)]; if (told && !(seen?.[1] >= told[1] && seen[0] >= 0.8 * told[0])) seen = told;      // far fewer than were counted by hand: one kind only
+
   // ---- whole fiscal years, kept only where the four quarters do not add up to the figure in the annual report ----
   const y = { eps: {} }; if (E) for (const [e, x] of E.y) if (day(e) >= day(chain[0])) y.eps[nameOf(e)] = round(x, 1e4);
   whole.forEach((e, j) => { const i = where(e); for (const k of Object.keys(byYear)) { const x = byYear[k][j]; if (x == null) continue; const q = v[k].slice(i - 3, i + 1); if (q.some((a) => a == null) || Math.abs(q[0] + q[1] + q[2] + q[3] - x) > 0.0021) (y[k] ??= {})[nameOf(e)] = x; } });
 
   const gave = (x, shown) => x?.val > 0 && close(x.val / 1e6, shown, 0.001), labels = REVENUE.filter((t) => rows(t).length && (chain.some((e, i) => v.rev[i] > 0 && gave(on(Q(t), e), v.rev[i])) || whole.some((e, j) => byYear.rev[j] > 0 && gave(on(Y(t), e), byYear.rev[j]))));
   for (const k of Object.keys(v)) if (v[k].every((x) => x == null)) delete v[k];
-  return { cik: +file.cik, ...info, e: chain, s0, f0, v, y, ...(Object.keys(est).length && { est }), ...(so && { so }), ...(bank && { bank }), labels, running };
+  return { cik: +file.cik, ...info, e: chain, s0, f0, v, y, ...(Object.keys(est).length && { est }), ...(seen && { so: seen }), ...(unlisted && { others: unlisted }), ...(bank && { bank }), labels, running };
 }

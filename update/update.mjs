@@ -4,7 +4,7 @@
 //   node update/update.mjs --only A,B      look at a few companies only
 //   node update/update.mjs --from FOLDER   build site/data from SEC files that are already downloaded
 import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import { execFile } from "node:child_process"; import { fileURLToPath } from "node:url"; import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
-import { extract } from "./extract.mjs"; import { displayName, searchWords, formerNames } from "./names.mjs";
+import { extract } from "./extract.mjs"; import { COUNTS, OWNERS, PARTS, ADS } from "./counts.mjs"; import { displayName, searchWords, formerNames } from "./names.mjs";
 const DATA = new URL("../site/data/", import.meta.url), PER_FILE = 90, FIRST = ["MSFT", "AAPL", "NVDA"];
 // companies that moved to a new SEC number: new number → old number
 const MOVED = { 2115436: 34088, 2012383: 1364742, 1996862: 1144519, 2011641: 1832433, 2013745: 1340122, 1981792: 1498828, 1993004: 73088, 2074176: 1602065, 1999001: 811532, 2152623: 1593538, 2041610: 813828 };
@@ -66,24 +66,17 @@ function days(from, to) { return (Date.parse(to) - Date.parse(from)) / 864e5; }
 /** One company's record, or null if it should not be listed. */
 export function record(facts, subs, older, today = now()) {
   const names = TICKERS[facts.cik] ?? subs.tickers, t = mainTicker(names); if (!t || SKIP.has(facts.cik)) return null;
-  const r = extract(older ? joinFacts(history(older, facts), facts) : facts); if (!usable(r, subs)) return null;
-  const last = newestReport(subs), n = displayName(subs.name, names[0]); return withDeal({ t, n, ...r, cik: r.cik || +subs.cik, ...(last && inFacts(facts, last.id) && { r: [last.id, last.filed] }), words: withFormer(searchWords(names[0], names), n, subs, today) }, subs);
+  const cik = +facts.cik || +subs.cik, r = extract(older ? joinFacts(history(older, facts), facts) : facts, {}, OWNERS[cik] ?? COUNTS[cik]); if (!usable(r, subs)) return null;
+  const last = newestReport(subs), n = displayName(subs.name, names[0]); return withDeal({ t, n, ...r, cik, ...(OWNERS[cik] && { others: "in" }), ...(last && inFacts(facts, last.id) && { r: [last.id, last.filed] }), words: withFormer(searchWords(names[0], names), n, subs, today) }, subs);
 }
 const withFormer = (words, n, subs, today) => [words, ...formerNames(subs, `${n} ${words}`, today)].filter(Boolean).join(" ");
 
-/** Shares in millions, used until a report gives a newer count: [how many, the day, and 1 if a part of them had to be worked out]. */
-const COUNTS = {
-  // several kinds of shares, for which the SEC's files give no total. Counted in the kind that is listed, from the cover or the text of their reports
-  1067983: [2128.35, "2026-09-30"], 1403161: [1867, "2026-09-30"], 47111: [200.926, "2026-07-27"], 16918: [172.198, "2026-04-17"], 1937926: [1597.878, "2026-11-05"], 96223: [189.1, "2026-08-31"], 317540: [66.564, "2026-07-24"], 922621: [52.29, "2026-10-23"], 1319161: [521.616, "2026-05-04"], 1703056: [730.559, "2026-07-23"],      // Berkshire Hathaway, Visa, Hershey, Constellation Brands, Brookfield Asset Management, Jefferies, Coca-Cola Consolidated, Erie Indemnity, Warner Music, ADT
-  // large purchases and reorganizations since the last report: its count and the new shares, from the news of the day
-  55785: [613.7, "2026-11-02"], 96021: [583.8, "2026-12-16"], 1451505: [2174.9, "2026-12-01"], 1130464: [136.8, "2026-11-16"],      // Kimberly-Clark: 332.614 + 281.1 for Kenvue. Sysco: 492.271 + 91.5 for Jetro. Transocean: 1,116.922 + 1,058 for Valaris. Bright Horizon Energy: 76.525 + 0.98 for each of NorthWestern's 61.524
-  1819994: [674.5, "2026-12-17"], 1824502: [941.7, "2026-12-02"], 1376139: [122.7, "2026-12-15"], 2041610: [5040, "2026-11-11"],      // Rocket Lab: 632.021 + 0.4 for each of Iridium's 106.158. Archer: 786.4 + 155.3 for Boeing's Wisk. CVR Energy: all after two refineries. Skydance: the cover of its report, after Warner Bros. Discovery
-  1754301: [567.1, "2026-11-06", 1], 1625297: [207.6, "2026-11-02", 1], 1750: [46, "2026-12-22", 1], 1717115: [194.3, "2026-12-01", 1], 1824920: [468.6, "2026-12-22", 1],      // Fox: 421 on average + 0.9799 for each of Roku's 149.1. Supernus: Indivior's 118.035 + 1.5401 for each of the old Supernus's 58.164 of June. AAR: 40.194 + $780 million worth for MRO. Tempus: 181.3 + $900 million worth for Personalis. IonQ: 432.463 + $1.15 billion worth for Elisity + 3.45
-  1603923: [72.47, "2026-11-13"], 1173420: [438.816, "2026-12-01"], 2029118: [63.422, "2026-12-01"], 1825088: [90.6, "2026-10-20", 1],      // no new shares: Weatherford and NovaGold only have a new parent company, Infinity Natural Resources has made its two kinds of shares one, Dream Finders paid for Beazer in cash
-};
-/** Foreign companies whose listed share is a certificate for several of the ordinary shares their reports count: BeOne, Zai Lab, Amarin. */
-const ADS = { 1651308: 13, 1704292: 10, 897448: 20 };
-export const counted = (r) => { const c = COUNTS[r.cik], ads = ADS[r.cik], so = c && !(r.so?.[1] >= c[1]) ? c : r.so; return so === r.so && ads === r.ads ? r : { ...r, ...(so && { so }), ...(ads && { ads }) }; };
+/** A record with what is known by hand about the company's shares. others: "in" when its share count has the owners without listed shares too, "out" when nobody knows how many shares they have. */
+export function counted(r) {
+  const all = OWNERS[r.cik], c = all ?? COUNTS[r.cik], ads = ADS[r.cik], enough = !all || r.others === "in" || r.so?.[0] >= 0.8 * all[0];      // far fewer than all: a report's count of the listed ones. "in": its last report has settled that already
+  const so = c && !(r.so?.[1] >= c[1] && enough) ? c : r.so, others = all ? "in" : c || PARTS.has(r.cik) ? undefined : r.others; if (so === r.so && ads === r.ads && others === r.others) return r;
+  const { others: _, ...rest } = r; return { ...rest, ...(so && { so }), ...(ads && { ads }), ...(others && { others }) };
+}
 
 const read = (f) => { const b = fs.readFileSync(f); return JSON.parse(b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b); };
 async function save(list, made) {

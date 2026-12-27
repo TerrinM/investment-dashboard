@@ -40,6 +40,14 @@ test("months are named from the date the quarter really ended", () => { assert.e
 
 test("growth compares with the same months a year earlier", () => { const tl = timeline(three, "q"); assert.equal(val("g", MSFT, tl, Q3_26).toFixed(1), ((92279 / 77673 - 1) * 100).toFixed(1)); });
 test("growth from a loss or from nothing is left out", () => { const r = made("Loss", 2020 * 4, 27); r.v.eps = r.v.rev.map((_, i) => (i < 23 ? -1 : 1)); assert.equal(val("epsg", r, timeline([r], "q"), Q3_26), null); });
+test("a percentage of next to nothing says nothing and is left out", () => {      // Lucid before its first cars: an operating margin of −9,979,575%. Kailera Therapeutics had 1,000 shares before it went public
+  const r = made("New", 2020 * 4, 27), at = () => ["g", "om", "sh"].map((id) => val(id, r, timeline([r], "q"), Q3_26)), last = (rev, oi, sh) => { for (const [k, x] of [["rev", rev], ["oi", oi], ["sh", sh]]) r.v[k] = r.e.map((_, i) => (i === 26 ? x : 1)); };
+  last(100, -10000, 100); assert.deepEqual(at(), [9900, -10000, 9900], "a hundredfold is the most"); last(101, -10101, 101); assert.deepEqual(at(), [null, null, null]); r.ly = { 2025: [101, 1] }; assert.equal(val("g", r, timeline([r], "a", true), 2025), null, "the company's own pair");
+  r.v.rev = r.e.map(() => 0.25); r.v.sh = r.e.map(() => 10); assert.equal(valuation(r, 100).ps, 1000); assert.equal(valuation(r, 100.1).ps, null, "a thousand times the sales");
+});
+test("quarters that add up to nothing are nothing, not a hair more", () => {      // Manitowoc, January to September 2025. For a computer 0.1 + 0.2 − 0.3 is 0.00000000000000006, and from there earnings had grown by 1,873,497,444,986,126,300%
+  const r = made("Even", 2020 * 4, 27); r.v.eps = r.e.map((_, i) => [0.1, 0.2, -0.3, 0][i % 4]); r.v.sh = r.e.map(() => 10); const tl = timeline([r], "y"); assert.equal(val("eps", r, tl, tl.slots.at(-1)), 0); assert.equal(valuation(r, 50).pe, null);
+});
 test("a period with a missing quarter has no total", () => { const r = made("Gap", 2020 * 4, 27); r.v.rev[25] = null; assert.equal(val("rev", r, timeline([r], "a"), Q3_26), null); });
 test("a fiscal year uses the figure in the annual report when the quarters do not add up to it", () => {
   const r = made("Restated", 2020 * 4, 27); r.y.rev = { 2024: 500 }; assert.equal(val("rev", r, timeline([r], "a", true), 2024), 500); assert.equal(val("rev", r, timeline([r], "a", true), 2025), 21 + 22 + 23 + 24);
@@ -69,6 +77,11 @@ test("a large purchase after the shares were counted makes the market value an e
   r.deal = ["2026-11-02"]; let v = valuation(r, 103.36); assert.equal(v.cap, plain.cap); assert.deepEqual(v.rough, ["cap", "ps", "fcfy"]); r.deal = ["2026-11-02", 1]; v = valuation(r, 103.36); assert.deepEqual([v.cap, v.ps, v.fcfy], [null, null, null]); assert.equal(v.pe, plain.pe);
   r.deal = ["2026-10-05", 1]; v = valuation(r, 103.36); assert.equal(v.cap, plain.cap, "counted again since"); assert.deepEqual(v.rough, ["ps", "fcfy"], "but nothing it bought is in the last report");
   r.deal = ["2026-11-02", 1]; r.so = [613.7, "2026-11-02"]; v = valuation(r, 103.36); assert.equal(Math.round(v.cap), 63432); assert.deepEqual([v.ps, v.fcfy, v.rough], [null, null, []], "the price of both companies, and the sales of one"); assert.equal(v.pe, plain.pe); r.so = [613.7, "2026-11-02", 1]; assert.deepEqual(valuation(r, 103.36).rough, ["cap"], "how many new shares there are was worked out from the news");
+});
+test("owners whose shares aren't listed count in the market value, and where their number isn't known there is none", () => {      // Interactive Brokers: its average and its profit cover the listed quarter only
+  const r = made("Owners", 2020 * 4, 27), all = (x) => r.v.rev.map(() => x); Object.assign(r.v, { rev: all(500), sh: all(100), ni: all(25), eps: all(0.25), ocf: all(120), cx: all(20) }); r.others = "out";
+  let v = valuation(r, 50); assert.deepEqual([v.cap, v.ps, v.fcfy, v.pe, v.rough], [null, null, null, 50, []]); r.others = "in"; r.so = [400, "2026-10-29"]; r.deal = ["2026-10-20"];
+  v = valuation(r, 50); assert.deepEqual([v.cap, v.waits, v.ps, v.fcfy, v.pe], [20000, null, 10, 2, 50], "four times the average is no sign of new shares"); delete r.v.eps; assert.equal(valuation(r, 50).pe, null, "the profit is that of the listed shares only");
 });
 test("cash minus debt is left out for banks, whose cash belongs to depositors", () => {
   const bank = { ...NVDA, bank: true }, net = METRICS.find((m) => m.id === "net"), z = NVDA.e.length - 1; assert.equal(valuation(bank, 100).net, null); assert.equal(net.of(bank, [z - 1, z]), null); assert.notEqual(net.of(NVDA, [z - 1, z]), null);
@@ -123,7 +136,7 @@ test("a year with a quarter missing is explained", () => {
   const a = made("Acme", 2020 * 4, 27), b = made("Bolt", 2020 * 4, 27); b.v.rev[17] = b.v.ni[17] = null; const tl = timeline([a, b], "a");
   assert.equal(describe([a, b], tl, 2024 * 4 + 2).note, "Some figures are missing for Bolt."); b.v.rev.fill(null, 0, 17); b.v.ni.fill(null, 0, 17); assert.equal(describe([a, b], tl, 2024 * 4 + 2).note, "No figures this far back for Bolt.");
 });
-test("share count is compared with a year earlier", () => { const r = made("Buys", 2020 * 4, 27); r.v.sh = r.v.rev.map((_, i) => (i < 23 ? 1000 : 975)); assert.equal(METRICS.find((m) => m.id === "sh").of(r, [26]).toFixed(6), "-2.500000"); assert.equal(METRICS.find((m) => m.id === "sh").say(-2.5), "−2.5%"); assert.equal(METRICS.find((m) => m.id === "sh").of(r, [2]), null); });
+test("share count is compared with a year earlier", () => { const { say } = METRICS.find((m) => m.id === "sh"); assert.deepEqual([25.34, -0.64, 999.4, 4837.8].map(say), ["+25.3%", "−0.6%", "+999.4%", "+4,838%"]); const r = made("Buys", 2020 * 4, 27); r.v.sh = r.v.rev.map((_, i) => (i < 23 ? 1000 : 975)); assert.equal(METRICS.find((m) => m.id === "sh").of(r, [26]).toFixed(6), "-2.500000"); assert.equal(METRICS.find((m) => m.id === "sh").say(-2.5), "−2.5%"); assert.equal(METRICS.find((m) => m.id === "sh").of(r, [2]), null); });
 
 test("a figure is compared with the same period a year earlier, in words", () => {
   const of = (id, r, w) => yearOn(METRICS.find((m) => m.id === id), r, w), i = MSFT.e.indexOf("2026-09-30"); assert.equal(of("rev", MSFT, [i]), "+19% from a year earlier");

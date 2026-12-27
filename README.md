@@ -41,7 +41,9 @@ How they are worked out:
 - **Corrections.** When a later report changes an older figure, the newest one counts. Share counts and earnings per share follow later share splits.
 - **After a sale.** When a company sells a part of itself, later reports leave that part out of older quarters, sometimes for sales only. Costs and profits that still include it are then left out, because they don't belong beside those sales.
 - **Slips in the reports.** A missing minus sign, a misplaced decimal point or shares counted in thousands are put right only where other figures in the company's own reports show it. Now and then a report gives a figure under the wrong dates, such as last summer's loss as last winter's: then the earlier report counts.
+- **Revenue** is the total a company gives. Where a landlord such as Camden Property gives none, it is the rent; for a bank without a total, it is net interest income plus other income.
 - **Net income** is the part that belongs to the company's own shareholders.
-- **Market value** is the share price times the number of shares in the company's last report. When a company splits its shares after that, the program notices the jump in the price and allows for it. After a large purchase or sale, whatever no longer goes together is marked with ≈ or left out until the next report, and a note under the table says so.
+- **Percentages above 10,000%** are left out, because the figure they are measured against is next to nothing.
+- **Market value** is the share price times the number of shares in the company's last report. Some companies, such as Interactive Brokers, also have owners whose shares aren't listed on an exchange. Those are counted too, because the company's sales and debt include their part. When a company splits its shares after that, the program notices the jump in the price and allows for it. After a large purchase or sale, whatever no longer goes together is marked with ≈ or left out until the next report, and a note under the table says so.
 
 The lettering is IBM Plex Sans, used under the [SIL Open Font License](site/fonts/LICENSE.txt).

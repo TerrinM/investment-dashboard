@@ -5,15 +5,17 @@ import { lastQuarter } from "./periods.js";
 const filedAs = (r, w) => { const f = r.f0 + w[0], n = w.length; return f % 4 || n < 2 || n > 4 ? null : n === 4 ? f / 4 : `${f / 4}.${n}`; };
 /** A period's total: the company's own figure for it where one is kept, otherwise the quarters added up. */
 const filedSum = (r, k, w) => { const n = filedAs(r, w); return n == null ? null : r.y?.[k]?.[n] ?? null; };
-const sum = (r, k, w) => { const y = filedSum(r, k, w); if (y != null) return y; let t = 0; for (const i of w) { const x = r.v[k]?.[i]; if (x == null) return null; t += x; } return t; };
+const sum = (r, k, w) => { const y = filedSum(r, k, w); if (y != null) return y; let t = 0; for (const i of w) { const x = r.v[k]?.[i]; if (x == null) return null; t += x; } return Math.round(t * 1e6) / 1e6; };      // 0.1 + 0.2 − 0.3 is a hair more than nothing for a computer
 const end = (r, k, w) => r.v[k]?.[w.at(-1)] ?? null, back = (w) => w.map((i) => i - 4);
-const share = (a, b) => (a == null || !(b > 0) ? null : (a / b) * 100), minus = (a, b) => (a == null || b == null ? null : a - b), add = (a, b) => (a == null || b == null ? null : a + b);
+/** More than a hundred times the other figure says nothing: that one is next to nothing. */
+const beside = (a, b) => a != null && b > 0 && Math.abs(a) <= 100 * b, rise = (a, b) => (beside(a, b) ? (a / b - 1) * 100 : null);
+const share = (a, b) => (beside(a, b) ? (a / b) * 100 : null), minus = (a, b) => (a == null || b == null ? null : a - b), add = (a, b) => (a == null || b == null ? null : a + b);
 const flow = (k) => (r, w) => sum(r, k, w), ofSales = (k) => (r, w) => share(sum(r, k, w), sum(r, "rev", w));
-const grew = (f) => (r, w) => { if (w[0] < 4) return null; const a = f(r, w), b = f(r, back(w)); return a == null || !(b > 0) ? null : (a / b - 1) * 100; };
+const grew = (f) => (r, w) => (w[0] < 4 ? null : rise(f(r, w), f(r, back(w))));
 /** Sales growth, like for like: where a company restated after selling a division, r.ly and r.like hold the two figures that can be compared for a year (to date) or a quarter, or 0 if none can. */
-const sold = (r, w) => { if (w[0] < 4) return null; const n = filedAs(r, w), own = n == null ? null : r.ly?.[n]; if (own) return (own[0] / own[1] - 1) * 100;
+const sold = (r, w) => { if (w[0] < 4) return null; const n = filedAs(r, w), own = n == null ? null : r.ly?.[n]; if (own) return rise(...own);
   if ((n != null && w.length === 4) || [w, back(w)].some((x) => filedSum(r, "rev", x) != null)) return grew(flow("rev"))(r, w);
-  let a = 0, b = 0; for (const i of w) { const q = r.like?.[i], [x, y] = q === 0 ? [] : q ?? [r.v.rev?.[i], r.v.rev?.[i - 4]]; if (x == null || y == null) return null; a += x; b += y; } return b > 0 ? (a / b - 1) * 100 : null; };
+  let a = 0, b = 0; for (const i of w) { const q = r.like?.[i], [x, y] = q === 0 ? [] : q ?? [r.v.rev?.[i], r.v.rev?.[i - 4]]; if (x == null || y == null) return null; a += x; b += y; } return rise(a, b); };
 const year = (r, w) => { const z = w.at(-1); return z < 3 ? null : [z - 3, z - 2, z - 1, z]; };
 const eps = (r, w) => sum(r, "eps", w);
 const free = (r, w) => minus(sum(r, "ocf", w), sum(r, "cx", w));
@@ -38,7 +40,7 @@ export const METRICS = [
   { id: "rdr", uses: ["rd", "rev"], group: "Cash", name: "Research spending", more: "as a share of revenue", ...percent, of: ofSales("rd") },
   { id: "ret", uses: ["bb", "dv"], group: "Cash", name: "Buybacks and dividends", ...money, of: (r, w) => add(sum(r, "bb", w), sum(r, "dv", w)) },
   { id: "net", uses: [], group: "Financial strength", name: "Cash minus debt", ...money, of: net },
-  { id: "sh", uses: ["sh"], group: "Financial strength", name: "Share count", more: "change from a year earlier", ...growth, say: (v) => change(v, 1), of: grew((r, w) => end(r, "sh", w)) },
+  { id: "sh", uses: ["sh"], group: "Financial strength", name: "Share count", more: "change from a year earlier", ...growth, say: (v) => change(v, Math.abs(v) < 999.5 ? 1 : 0), of: grew((r, w) => end(r, "sh", w)) },
 ];
 for (const m of METRICS) m.rough = rough(m.uses, ["g", "epsg", "sh"].includes(m.id));
 
@@ -52,13 +54,14 @@ export function yearOn(m, r, w) {
 /** Of a company's share splits, [day, new shares for one old][], those its last report doesn't know. 0 stands for a part of the company that left, null for a jump in price nobody can explain yet.
  *  A report counts shares as they are on the day it is filed, but sales and earnings only up to the end of its quarter. */
 export const splitSince = (r, splits = []) => splits.filter(([day, n]) => day > ((n && r.r?.[1]) || r.e.at(-1)));
-/** What you pay and what you get for it: last twelve months, at a share price that may not be known. What doesn't go together is left out: waits says until when, "count" of the shares or "report". */
+/** What you pay and what you get for it: last twelve months, at a share price that may not be known. What doesn't go together is left out: waits says until when, "count" of the shares or "report".
+ *  r.others: a large part belongs to owners whose shares aren't listed. They are "in" the count of shares or "out" of it, but never in earnings and the average number of shares. */
 export function valuation(r, today, splits) {
   const since = splitSince(r, splits).map(([, n]) => n), left = since.includes(0), price = today > 0 && !since.includes(null) ? since.reduce((p, n) => p * (n || 1), today / (r.ads ?? 1)) : null;      // for a share as the last report counts them. ads: how many of those one listed share stands for
   const z = lastQuarter(r), t = z < 3 ? null : [z - 3, z - 2, z - 1, z], get = (f) => (t ? f(r, t) : null), shares = r.so?.[0] ?? r.v.sh?.[z] ?? null, end = r.e.at(-1), counted = r.so?.[1] ?? end;
-  const [deal, paid] = r.deal ?? [], waits = deal > counted && paid ? "count" : deal && counted > end && shares > 1.1 * r.v.sh?.[z] ? "report" : null, apart = left || waits;      // deal: a large purchase or sale since the last quarter. paid: new shares may have paid for it
-  const e = left ? null : get(eps), n = left ? null : get(flow("ni")), s = get(flow("rev")), f = get(free), cap = price > 0 && shares && waits !== "count" ? price * shares : null, old = cap && (counted < end || deal > counted || r.so?.[2]);      // old: the shares were counted too early, or some of them had to be worked out
-  return { cap, waits, rough: [...(old ? ["cap"] : []), ...(cap && !apart && (old || deal) ? ["ps", "fcfy"] : []), ...(old && e == null && !left ? ["pe"] : [])], pe: e == null ? (cap && n > 0 ? cap / n : null) : price > 0 && e > 0 ? price / e : null, ps: cap && s > 0 && !apart ? cap / s : null, fcfy: cap && f != null && !apart ? (f / cap) * 100 : null, g: get(sold), om: get(ofSales("oi")), net: get(net), ret: get((x, w) => add(sum(x, "bb", w), sum(x, "dv", w))) };
+  const [deal, paid] = r.deal ?? [], waits = deal > counted && paid ? "count" : deal && counted > end && !r.others && shares > 1.1 * r.v.sh?.[z] ? "report" : null, apart = left || waits;      // deal: a large purchase or sale since the last quarter. paid: new shares may have paid for it
+  const e = left ? null : get(eps), n = left || r.others ? null : get(flow("ni")), s = get(flow("rev")), f = get(free), cap = price > 0 && shares && waits !== "count" && r.others !== "out" ? price * shares : null, old = cap && (counted < end || deal > counted || r.so?.[2]);      // old: the shares were counted too early, or some of them had to be worked out
+  return { cap, waits, rough: [...(old ? ["cap"] : []), ...(cap && !apart && (old || deal) ? ["ps", "fcfy"] : []), ...(old && e == null && !left ? ["pe"] : [])], pe: e == null ? (cap && n > 0 ? cap / n : null) : price > 0 && e > 0 ? price / e : null, ps: cap && s > 0 && cap <= 1000 * s && !apart ? cap / s : null, fcfy: cap && f != null && !apart ? (f / cap) * 100 : null, g: get(sold), om: get(ofSales("oi")), net: get(net), ret: get((x, w) => add(sum(x, "bb", w), sum(x, "dv", w))) };
 }
 
 /** Statement lines, in the order annual reports use. Total lines are bold; balances are taken on the last day, the rest added up. */

@@ -359,6 +359,29 @@ test("a label for a part of sales never lends its nine months to the total's yea
   const r = extract(file({ [REG]: income([36, 30, 28]), [REV]: [yr(2024, 132), yr(2023, 125), yr(2022, 120)], [CUST]: [...income([33, 27, 25]), row("2024-01-01", "2024-09-30", 85 * M), yr(2024, 120), yr(2023, 113), yr(2022, 109)], CostsAndExpenses: [...costs(2024, 100), ...costs(2023, 95), ...costs(2022, 90)], OperatingIncomeLoss: [...costs(2024, 32), ...costs(2023, 30), ...costs(2022, 30)] }));
   assert.equal(on(r)["2024-12-31"], 38);
 });
+test("a label that equals costs plus profit only now and then does so by chance", () => {      // Service Properties: 4 of 85 times what its hotels take in, without the rent
+  const years = [2022, 2023, 2024, 2025], sales = (f) => years.flatMap((y) => ytd(y, [100, 201, 303, 406].map((x) => f(x)))), some = (x) => [2023, 2024, 2025].map((y) => row(`${y}-01-01`, `${y}-06-30`, x * M));
+  assert.deepEqual(extract(file({ [REV]: sales((x) => x), [CUST]: sales((x) => 0.75 * x), CostsAndExpenses: some(140.75), OperatingIncomeLoss: some(10) })).v.rev.slice(-4), [100, 101, 102, 103]);
+});
+test("the rent is the revenue of a company that lets its buildings and gives no total", () => {
+  const RENT = "OperatingLeaseLeaseIncome", land = { RealEstateInvestmentPropertyNet: [row(null, "2024-12-31", 9000 * M)] }, rent = income([388.8, 390, 380, 381.1]), co = (tags) => extract(file({ NetIncomeLoss: income([1, 1, 1, 1]), [RENT]: rent, ...tags })).v.rev;
+  assert.deepEqual(co(land), [388.8, 390, 380, 381.1]);      // American Homes 4 Rent
+  assert.deepEqual(co({ ...land, [CUST]: income([2.1, 3.1, 2.6, 4.4]) }), [388.8, 390, 380, 381.1], "the fees beside it are not");      // Camden Property
+  assert.deepEqual(co({ ...land, [CUST]: income([700, 710, 720, 730]) }), [700, 710, 720, 730], "a part of what its hotels bring in");
+  assert.deepEqual(co({ ...land, [REV]: income([null, null, 400, 402]) }), [null, null, 400, 402], "its newest report has a total: rent is only most of it");      // Tanger
+  assert.equal(co({}), undefined, "no buildings to let: a spare office"); assert.deepEqual(co({ [CUST]: income([0, 0, 0, 0]) }), [0, 0, 0, 0]);      // Allogene
+  assert.deepEqual(co({ ...land, [RENT]: income([27, 30, 31, 30.7]), InterestIncomeExpenseNet: income([23, 22.6, 28, 28.8]), InterestAndDividendIncomeOperating: income([74, 78, 79, 80.4]) }), [74, 78, 79, 80.4], "a lender that also lets a few buildings");      // Ladder Capital
+  assert.deepEqual(co({ ...land, [RENT]: [row(...Q[1], 2.1 * M, { accn: "x" })], [REV]: income([100, 101, 105, 103]).filter((r) => r.start !== Q[1][0]).concat(row(...Q[1], 101 * M, { filed: "2024-07-29" })) }), [100, 101, 105, 103], "rent named once, the total in every report");      // Acadia Realty
+  const halved = [...income([15.5, 15.8, 16, null, 7.3, 7.3]), row(...q3, 7.1 * M), row("2024-01-01", "2024-09-30", 47.3 * M), row("2024-01-01", "2024-12-31", 62.7 * M, K), row("2025-01-01", "2025-06-30", 14.6 * M), row("2025-01-01", "2025-09-30", 21.7 * M)];
+  assert.deepEqual(co({ ...land, [RENT]: [...ytd(2023, [15.4, 30.8, 46.2, 61.6]), ...halved, row(...Q[3], 1.5 * M, K)], [REV]: [row(...Q[2], 0.3 * M, K)] }).slice(-7), [15.5, 15.8, 16, 15.4, 7.3, 7.3, 7.1], "a tenant's fee under either name, before the rent halved");      // American Strategic Investment
+  const less = (f) => [...[2022, 2023].flatMap((y) => ytd(y, [40, 80, 120, 160])), ...ytd(2024, [4, 8, 12, 16]), ...ytd(2025, [2, 4, 6])].map((r) => ({ ...r, val: r.val * f })); assert.deepEqual(co({ ...land, [RENT]: less(1), [REV]: less(1.5) }).slice(-3), [3, 3, 3], "most of its buildings are sold: the total is small too");      // Seritage
+});
+test("a bank's interest income and its other income are found under their other names", () => {
+  assert.deepEqual(extract(file({ NetIncomeLoss: income([1, 1]), InterestRevenueExpenseNet: income([35.9, 48.7]), NoninterestIncome: income([8.3, 11.4]) })).v.rev, [44.2, 60.1]);      // Arrow Financial
+  const parts = { [CUST]: income([0.5, 0.6]), RevenueNotFromContractWithCustomer: income([1.6, -0.3]), InterestIncomeExpenseNet: income([19.1, 18.4]) }, co = (o) => extract(file({ NetIncomeLoss: income([1, 1]), ...parts, ...o })).v.rev;
+  assert.deepEqual(co({ InterestAndDividendIncomeOperating: income([31.1, 30.4]) }), [21.2, 18.7]);      // FVCBankcorp
+  assert.deepEqual(co({ [REV]: income([5190, 5196]), [CUST]: income([5000, 5001]), RevenueNotFromContractWithCustomer: income([190, 195]) }), [5190, 5196], "not a bank: interest on the side is no part of its sales");      // Fiserv
+});
 test("which label has the total is decided report by report", () => {      // Sonoco: "Revenues" counted what its divisions sell each other, until it became the total in the report for 2024
   const years = (filed, accn) => (vals) => vals.map((x, i) => { const y = +filed.slice(0, 4) - 1 - i; return row(`${y}-01-01`, `${y}-12-31`, x * M, { ...K, filed, accn }); }), old = years("2025-02-10", "k24"), now = years("2026-02-10", "k25");
   const r = extract(file({ [CUST]: [...income([100, 101, 102, null, 108, 109]), row("2024-01-01", "2024-09-30", 303 * M), row(...q3, 110 * M), row("2025-01-01", "2025-09-30", 327 * M), ...old([406, 390, 380]), ...now([400, 370, 355])], [REV]: [...old([420, 404, 394]), ...now([440, 406, 390])],
@@ -387,6 +410,30 @@ test("a front page that counts one class of shares only does not pass for all of
 test("units held by a few partners are not a company's shares", () => {      // Regency Centers
   const LP = "WeightedAverageLimitedPartnershipUnitsOutstanding", co = (n) => extract(front(file({ NetIncomeLoss: income([128, 130, 126]), [PS]: [0.64, 0.65, 0.63].map((x, i) => row(...Q[i], x)), [LP]: counts([3.8, 3.8, 3.8]) }, { ...UNITS, [LP]: "shares" }), [["2024-10-21", n]]));
   assert.deepEqual(co(183).v.sh, [200, 200, 200]); assert.deepEqual(co(4).v.sh, [3.8, 3.8, 3.8]);
+});
+const COMMON = "NetIncomeLossAvailableToCommonStockholdersBasic", ALL = "CommonStockSharesOutstanding", BASIC = "WeightedAverageNumberOfSharesOutstandingBasic", KINDS = { ...UNITS, [ALL]: "shares", [BASIC]: "shares", SharesOutstanding: "shares" }, stock = (n, i = 3) => ({ [ALL]: [row(null, Q[i][1], n * M)] });
+test("where the front page counts each kind of share on its own, the balance sheet has them all together", () => {      // Palantir, September 30, 2026: 2,409.153 million. The average also counts options
+  const tags = { NetIncomeLoss: income([1, 1, 1, 1]), [SH]: counts([2550, 2560, 2570, 2573.9]) }, co = (o) => extract(file({ ...tags, ...o }, KINDS));
+  assert.deepEqual(co(stock(2409.153)).so, [2409.153, "2024-12-31"]); assert.deepEqual(co({ SharesOutstanding: stock(2409.153)[ALL] }).so, [2409.153, "2024-12-31"]); assert.equal(co(stock(1200)).so, undefined, "one kind only"); assert.equal(co(stock(2409153)).so, undefined, "in thousands by mistake"); assert.equal(co(stock(2400, 2)).so, undefined, "of the quarter before"); assert.equal(co({}).so, undefined);
+  const plain = (o) => co({ [SH]: counts([2650, 2660, 2670, 2680]), [BASIC]: counts([2380, 2390, 2400]), ...o }).so; assert.deepEqual(plain(stock(2409.153)), [2409.153, "2024-12-31"], "without options the average is lower"); assert.equal(plain({ [SH]: counts([198, 199, 200, 200.6]), [BASIC]: counts([192, 192, 192.9]), ...stock(170.6) }), undefined, "12% below it: one kind only");      // Trulieve
+  assert.deepEqual(extract(front(file({ ...tags, ...stock(2409.153) }, KINDS), [["2025-01-20", 2412]])).so, [2412, "2025-01-20"], "one count on the front page is newer");
+  assert.equal(extract(file({ NetIncomeLoss: income([1, 1, 1, 1]), ...stock(205) }, KINDS)).so, undefined, "nothing to compare it with"); assert.deepEqual(co({ [ALL]: [row(null, "2024-12-31", 2409.153 * M), row(null, "2024-12-31", 2410 * M, { filed: "2025-02-20" })] }).so, [2410, "2024-12-31"], "as last reported");
+});
+test("a company a large part of which belongs to owners without listed shares is marked, and whether its share count covers them", () => {
+  const four = (x) => [x, x, x, x], co = (own, total, o = {}) => extract(file({ NetIncomeLoss: income(own), ProfitLoss: income(total), [SH]: counts(four(100)), [BASIC]: counts(four(99)), ...o }, KINDS));
+  assert.equal(co(four(25), four(100)).others, "out"); assert.equal(co(four(90), four(100)).others, undefined, "a small part"); for (const odd of [[90, 90, 5, 90], [90, 90, 90, 5]]) assert.equal(co(odd, four(100)).others, undefined, "one odd quarter"); assert.equal(co(four(-25), four(-100)).others, "out", "of a loss");      // Interactive Brokers
+  assert.equal(co(four(25), four(100), { [BASIC]: counts(four(40)) }).others, "in", "the average allows for all of them");      // TPG
+  assert.equal(co(four(25), four(100), { [BASIC]: counts([99, 99, 99]) }).others, "out", "no plain average for the last quarter"); assert.equal(co(four(100), four(104), { [COMMON]: income(four(70)) }).others, undefined, "preferred dividends"); assert.equal(co([30, 30, 100, 100], four(100)).others, undefined, "all shares are listed since"); assert.equal(co([100, 100, 25, 25], four(100)).others, "out", "listed only since");
+  const loss = co([25, 25, 25, -25], [100, 100, 100, -100], { [BASIC]: counts([39, 40, 40, 40]), [SH]: counts([100, 100, 102, 40]) }); assert.equal(loss.others, "in"); assert.deepEqual(loss.so, [102, "2024-09-30"], "with a loss the average leaves them out");
+  const all = co(four(25), four(100), stock(461)); assert.equal(all.others, "in"); assert.deepEqual(all.so, [461, "2024-12-31"]); assert.equal(co(four(25), four(100), stock(99)).others, "out", "the balance sheet counts the listed ones");      // Symbotic
+  const qsr = co(four(25), four(100), { [BASIC]: counts(four(76)), ...stock(76.3) }); assert.equal(qsr.others, "in"); assert.equal(qsr.so, undefined, "the balance sheet counts the listed ones, the average all");      // Restaurant Brands
+  const eq = (own, whole) => co(four(100), four(100), { StockholdersEquity: [row(null, "2024-12-31", own * M)], StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest: [row(null, "2024-12-31", whole * M)] }).others; assert.equal(eq(50, 100), "out"); assert.equal(eq(95, 100), undefined);
+  assert.equal(extract(front(file({ NetIncomeLoss: income(four(25)), ProfitLoss: income(four(100)), [SH]: counts(four(100)) }, KINDS), [["2025-01-20", 101]])).others, undefined, "one count on the front page: others own parts of its subsidiaries");      // Freeport-McMoRan
+});
+test("a share count found by hand stands in where the reports have none, and follows the company's share splits", () => {
+  const sh = [100, 100, 100].map((x, i) => row(...Q[i], x * M)), tags = { NetIncomeLoss: income([1, 1, 1, 1, 1]), [SH]: [...sh, row(...Q[0], 400 * M, { filed: "2025-04-30" }), row(...Q[4], 404 * M, { filed: "2025-04-30" })] }, co = (hand, list) => { const f = file(tags, UNITS); return extract(list ? front(f, list) : f, {}, hand).so; };
+  assert.deepEqual(co([500, "2024-11-05"]), [2000, "2024-11-05"]); assert.deepEqual(co([500, "2024-11-05", 1]), [2000, "2024-11-05", 1]); assert.deepEqual(co([2010, "2025-05-06"]), [2010, "2025-05-06"], "counted after the split");
+  assert.deepEqual(co([500, "2024-11-05"], [["2025-04-22", 2020]]), [2020, "2025-04-22"], "a newer count"); assert.deepEqual(co([500, "2024-11-05"], [["2025-04-22", 405]]), [2000, "2024-11-05"], "of the listed shares only");      // Blackstone
 });
 
 // ---- cash flow lines ----
@@ -490,7 +537,6 @@ test("a count that swings between two ways of counting leaves the year's earning
 test("a share of profit for partners who can swap for shares is counted in the fourth quarter as in its neighbours", () => {      // Maravai, 2021
   const r = five([23.1, 49.14, 53.96, 66.86], [96.673, 112.28, 258.028, 255.287], [0.24, 0.44, 0.44, 0.5], yearly(1.56, 256.7, 182.03)); assert.ok(Math.abs(r.v.eps[3] - 0.45) < 0.011, String(r.v.eps[3]));
 });
-const COMMON = "NetIncomeLossAvailableToCommonStockholdersBasic";
 test("profit is the part that belongs to the company's own shareholders, also where only the total is filed under the usual name", () => {      // Freeport-McMoRan, 2021
   const r = extract(file({ NetIncomeLoss: income([80, 90]), ProfitLoss: income([100, 115, 130, 150]), [COMMON]: income([80, 90, 101, 118]) })); assert.deepEqual(r.v.ni, [80, 90, 101, 118]);
   assert.deepEqual(extract(file({ ProfitLoss: income([100, 115, 130]), [COMMON]: income([20, 24, 27]) })).v.ni, [20, 24, 27], "Interactive Brokers: never filed under the usual name");
