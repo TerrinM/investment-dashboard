@@ -21,7 +21,7 @@ A static page (`site/`), a program that gathers its figures (`update/`), and a G
 
 ## The figures
 
-- `update/extract.mjs` turns one company's SEC file into quarters. It handles fourth quarters (year minus nine months), restated figures, share splits and companies that changed their SEC number. Most of `test/extract.test.mjs` is about real companies that got one of these wrong at first.
+- `update/extract.mjs` turns one company's SEC file into quarters. It handles fourth quarters (year minus nine months), restated figures, figures under the wrong dates, share splits and companies that changed their SEC number. Most of `test/extract.test.mjs` is about real companies that got one of these wrong at first.
 - It also puts right what other figures show to be wrong: signs (`signs()`, from the change in cash and running totals), share counts in thousands or millions, and investment companies that file investment income per share as earnings per share. Before a change to these rules, build the figures of all companies with the old and the new code and read through the differences: a rule that helps one company easily harms three others.
 - `node update/update.mjs --only MSFT,AAPL` checks a few companies and leaves the rest alone. `--new` looks for companies that aren't on the list yet, as every Sunday run does. `--from FOLDER` builds everything from SEC files that are already on disk.
 - Names come from the SEC in capitals. `update/names.mjs` turns them into the way people write them; a name it gets wrong goes into `NAMES` there, with a line in `test/names.test.mjs`.

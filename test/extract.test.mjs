@@ -611,3 +611,32 @@ test("a fourth quarter's share count is what the year's average leaves for it, i
   assert.equal(of([100, 100, 100], 110, 145), 140, "four times 110 less three times 100");      // Prologis, 2022: many new shares early in the quarter, for a company it bought
   assert.equal(of([100, 101, 102], 101.6, 104), 103.4); assert.equal(of([100, 100, 100], 98, 101), 100.5, "in a year with a loss the average leaves out share options: halfway then");
 });
+
+// ---- figures under the wrong dates ----
+const inReport = (end) => ({ accn: "a" + end, filed: plus(end, 30) });      // shown again in the report for that quarter
+test("a figure that a later report puts under the wrong dates is not believed", () => {      // H&R Block, 2025: the summer's loss filed a second time, as last winter's result
+  const r = extract(file({ NetIncomeLoss: [...income([722.33, 100.25, -165.819]), row(...Q[0], -165.819 * M, inReport("2024-09-30"))] }));
+  assert.deepEqual(r.v.ni, [722.33, 100.25, -165.819]);
+});
+test("a fourth quarter that only repeats the quarter after it is worked out from the year", () => {      // Mettler-Toledo, 2021
+  const NEXT = 174.001 * M, r = extract(file({ NetIncomeLoss: [...income([150, 180.111, 208.003, null, 174.001]), row("2024-01-01", "2024-09-30", 538.114 * M), row("2024-01-01", "2024-12-31", 768.985 * M, K), row(...Q[4], NEXT, { accn: "b", filed: "2026-04-30" }), row(...Q[3], NEXT, inReport("2025-03-31"))] }));
+  assert.deepEqual(r.v.ni, [150, 180.111, 208.003, 230.871, 174.001]);
+});
+test("a column of a report that stands under the wrong dates goes as a whole, with its figures per share", () => {      // Equinix, 2023
+  const SALES = "RevenueFromContractWithCustomerExcludingAssessedTax", again = (x) => row(...Q[0], x, inReport("2025-03-31")), a = [0.35, 0.35, 0.36, 0.36, 0.45].map((x, i) => row(...Q[i], x));
+  const r = extract(file({ [SALES]: [...income([50.111, 51.222, 52.333, 53.444, 61.234]), again(61.234 * M)], NetIncomeLoss: [...income([7.654, 7.777, 7.888, 7.999, 9.876]), again(9.876 * M)], [PS]: [...a, again(0.45)], [SH]: [...income([21.9, 22, 22, 22, 22]), again(22 * M)] }, UNITS));
+  const { rev, ni, eps, sh } = at(r, "2024-03-31"); assert.deepEqual({ rev, ni, eps, sh }, { rev: 50.111, ni: 7.654, eps: 0.35, sh: 21.9 });
+});
+test("a figure of a few digits counts as wrongly dated where a quarterly report has no reason to show that period", () => {      // Louisiana-Pacific, 2022
+  const summer = ["2023-07-01", "2023-09-30"], r = extract(file({ NetIncomeLoss: [row(...summer, 226 * M), row("2023-10-01", "2023-12-31", 33 * M), ...income([21, 44, 55, 66, 91]), row(...Q[0], 21 * M, inReport("2025-03-31")), row(...summer, 21 * M, inReport("2025-03-31"))] }));
+  assert.equal(at(r, "2023-09-30").ni, 226);
+});
+test("a figure filed anew stays, even if another period has the same amount by chance or by nature", () => {
+  let r = extract(file({ NetIncomeLoss: [...income([13, 20, 30, 40, 12]), row(...Q[0], 12 * M, inReport("2025-03-31"))] })); assert.equal(at(r, "2024-03-31").ni, 12, "12 million this year, and last year's 13 put right to 12: a report compares the two");
+  r = extract(file({ NetIncomeLoss: [...income([-0.2, -0.3, -1.30001]), row(...Q[2], -1.23456 * M, inReport("2025-09-30")), row("2024-01-01", "2024-09-30", -1.23456 * M, inReport("2025-09-30"))] })); assert.equal(at(r, "2024-09-30").ni, -1.235, "a young company's nine months can be its third quarter");
+});
+test("a loss is never shown with a gain per share", () => {      // Iridium, 2021: 3 cents a share beside a loss of 2 million
+  const COMMON = "NetIncomeLossAvailableToCommonStockholdersBasic", of = (tags = {}) => extract(file({ NetIncomeLoss: income([10, 10, 10, 10, -2.085]), [SH]: income([130, 130, 130, 130, 132.869]), [PS]: [0.08, 0.08, 0.08, 0.08, 0.03].map((x, i) => row(...Q[i], x)), ...tags }, UNITS));
+  let r = of(); assert.equal(r.v.eps[4], -0.0157, "worked out from profit and share count instead"); assert.deepEqual(r.est, { eps: [4] });
+  r = of({ [COMMON]: [row(...Q[4], 4 * M)] }); assert.equal(r.v.eps[4], 0.03, "unless more than that was left for ordinary shareholders, as after buying back preferred shares below their value"); assert.equal(r.est, undefined);
+});

@@ -35,10 +35,10 @@ From the quarterly and annual reports that companies file with the SEC. They are
 
 How they are worked out:
 
-- **Fourth quarter.** Companies file three quarterly reports and one for the whole year, so the fourth quarter is the year minus the other three. Earnings per share can't be subtracted that way and are worked out from profit and share count. Tried on 7,656 fourth quarters that companies did publish, 88 in 100 come out within a cent and 99 in 100 within 25 cents.
+- **Fourth quarter.** Companies file three quarterly reports and one for the whole year, so the fourth quarter is the year minus the other three. Earnings per share can't be subtracted that way and are worked out from profit and share count. Tried on 7,660 fourth quarters that companies did publish, 88 in 100 come out within a cent and 99 in 100 within 25 cents.
 - **Corrections.** When a later report changes an older figure, the newest one counts. Share counts and earnings per share follow later share splits.
 - **After a sale.** When a company sells a part of itself, later reports leave that part out of older quarters, sometimes for sales only. Costs and profits that still include it are then left out, because they don't belong beside those sales.
-- **Slips in the reports.** A missing minus sign, a misplaced decimal point or shares counted in thousands are put right only where other figures in the company's own reports show it.
+- **Slips in the reports.** A missing minus sign, a misplaced decimal point or shares counted in thousands are put right only where other figures in the company's own reports show it. Now and then a report gives a figure under the wrong dates, such as last summer's loss as last winter's: then the earlier report counts.
 - **Net income** is the part that belongs to the company's own shareholders.
 
 The lettering is IBM Plex Sans, used under the [SIL Open Font License](site/fonts/LICENSE.txt).

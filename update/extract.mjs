@@ -180,9 +180,33 @@ function signs(usd, set) {
   const paid = new Set(flow("ShareBasedCompensation").filter((r) => r.val > 0).map((r) => key(r) + r.val)); flip("ShareBasedCompensation", (r) => r.start && r.val < 0 && paid.has(key(r) + -r.val));
 }
 
+// lines that hardly ever have the same exact amount twice
+const EXACT = [...OWN, ...REVENUE, OCF, ...PRETAX, TAX, ...COST, "GrossProfit", "OperatingIncomeLoss", "CostsAndExpenses", "ResearchAndDevelopmentExpense", "SellingGeneralAndAdministrativeExpense", "GeneralAndAdministrativeExpense", "ShareBasedCompensation", "CashAndCashEquivalentsAtCarryingValue", CASH,
+  "Assets", "AssetsCurrent", "Liabilities", "LiabilitiesCurrent", "StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", "PartnersCapital", "PartnersCapitalIncludingPortionAttributableToNoncontrollingInterest", "InventoryNet", "AccountsReceivableNetCurrent", "ReceivablesNetCurrent", "PropertyPlantAndEquipmentNet"];
+/** The filings without the figures that a report puts under the wrong dates, such as last summer's loss under last winter: the exact amount is that of another period, in as many reports or
+    more, and this period has a figure of its own. A few digits can be the same by chance, so they count only in a quarterly report that has no reason to show the period at all. Where two
+    lines of a report are the same other period's, all it says about those dates goes. */
+function rightDates(F) {
+  const group = (rs, f) => { const m = new Map(); for (const r of rs) (m.get(f(r)) ?? m.set(f(r), []).get(f(r))).push(r); return m; }, reports = (rs) => new Set(rs.map((r) => r.accn)).size, short = (r) => String(Math.abs(r.val)).replace(/0+$/, "").length < 5;
+  const usd = (t) => (F[t]?.units?.USD ?? []).filter(report), last = new Map(), wrong = new Set(), column = new Map(), id = (r) => r.accn + key(r); for (const t of EXACT) for (const r of usd(t)) if (!(last.get(r.accn) > r.end)) last.set(r.accn, r.end);
+  const past = (r) => r.form.startsWith("10-Q") && day(last.get(r.accn)) - day(r.end) > (r.start ? 288 : 380) + 92 * (+r.fp?.[1] || 3);      // before everything a quarterly report compares itself with
+  for (const t of EXACT) { const told = group(usd(t), key), twice = [...group(usd(t).filter((r) => r.val), (r) => r.val).values()].map((rs) => group(rs, key)).filter((m) => m.size > 1); if (!twice.length) continue;
+    const others = (rs) => told.get(key(rs[0])).map((r) => r.val).filter((x) => !close(x, rs[0].val, 0.005)), now = [...told.values()].map((rs) => rs.reduce((a, b) => (b.filed >= a.filed ? b : a)));
+    for (const m of twice) for (const rs of m.values()) { const p = rs[0], shown = (q) => rs.every((r) => q.end <= r.filed && day(r.filed) - day(q.end) < (annual(r) ? 1200 : p.start ? 620 : 700));
+      const homes = [...m.values()].filter(([q]) => !p.start === !q.start && shown(q) && (p.start ? q.end !== p.end && !(near(q.end, p.end) && near(q.start, p.start)) : !near(q.end, p.end))).sort((a, b) => reports(b) - reports(a)), more = homes.length && reports(homes[0]) - reports(rs);
+      if (!homes.length || (short(p) && !rs.every((r) => past(r) && homes.some((qs) => qs.some((x) => x.accn === r.accn))))) continue;
+      const own = others(rs), theirs = others(homes[0]), year = now.find((y) => y.start && isYear(span(y)) && near(y.end, p.end)), nine = year && p.start && now.find((x) => x.start && near(x.start, year.start) && near(x.end, p.start));
+      const elsewhere = own.length ? own.some((x) => !theirs.some((y) => close(x, y, 0.005))) && (more > 0 || (more === 0 && !theirs.length)) : more > 0 && nine && isQuarter(span(p)) && !close(year.val - nine.val, p.val);      // a fourth quarter seldom has one: the year tells
+      if (elsewhere) for (const r of rs) { wrong.add(r); (column.get(id(r)) ?? column.set(id(r), new Set()).get(id(r))).add(key(homes[0][0])); } } }
+  if (!wrong.size) return F;
+  const lines = (k, home) => EXACT.filter((t) => { const rows = usd(t), there = new Set(rows.filter((r) => key(r) === home).map((r) => r.val)); return rows.some((r) => r.val && id(r) === k && there.has(r.val)); }).length;
+  const all = new Set([...column].filter(([k, homes]) => [...homes].some((home) => lines(k, home) > 1)).map(([k]) => k)), keep = (r) => !wrong.has(r) && !all.has(id(r));
+  return Object.fromEntries(Object.entries(F).map(([t, x]) => [t, { ...x, units: Object.fromEntries(Object.entries(x.units).map(([u, rows]) => [u, rows.every(keep) ? rows : rows.filter(keep)])) }]));
+}
+
 /** Mistakes in the filings that can be told from the figures themselves. */
 function repaired(F, cik) {
-  const out = { ...F }, usd = (t) => out[t]?.units?.USD ?? [], set = (t, rows) => { out[t] = { ...out[t], units: { ...out[t].units, USD: rows } }; }, flow = (t) => usd(t).filter((r) => r.start), id = (r) => r.accn + key(r);
+  const out = { ...rightDates(F) }, usd = (t) => out[t]?.units?.USD ?? [], set = (t, rows) => { out[t] = { ...out[t], units: { ...out[t].units, USD: rows } }; }, flow = (t) => usd(t).filter((r) => r.start), id = (r) => r.accn + key(r);
   signs(usd, set);
   if (usd(NET_CAPEX).some((r) => r.end > "2019" && r.val < 0)) delete out[NET_CAPEX];
   for (const t of CAPEX) if (flow(t).some((r) => r.val < 0)) set(t, usd(t).filter((r) => !(r.val < 0)));
@@ -389,7 +413,7 @@ function read(file, info, { era, drop = [], blank = [], alone = new Map() } = {}
   // Companies file no separate fourth quarter. Its share count is what the year's average leaves for it, if that lies between the quarters on either side, or else
   // halfway between them. Its earnings leave out what the quarters on either side both left out (preferred dividends); where they did, where the
   // year leaves less for shareholders than that, or where the count is anyone's guess, the middle of three ways of working it out is used. Checked against
-  // 7,656 published fourth quarters: see README.
+  // 7,660 published fourth quarters: see README.
   const three = (T, i) => { if (i < 3) return null; const q = [3, 2, 1].map((k) => on(T.q, chain[i - k])); return q.some((x) => x == null) ? null : q; };
   const guess = new Set();
   if (S) v.sh = arr((e, i) => { const x = on(S.q, e); if (x != null) return x; const y = on(S.y, e), next = i + 1 < N ? on(S.q, chain[i + 1]) : null, q = three(S, i);
@@ -420,6 +444,8 @@ function read(file, info, { era, drop = [], blank = [], alone = new Map() } = {}
   infer("sh", (i) => (Math.abs(v.eps?.[i] ?? 0) >= 0.2 && v.ni[i] / v.eps[i] > 0 ? v.ni[i] / v.eps[i] : null)); 
   infer("sh", (i) => { let a = i, b = i; while (a >= 0 && v.sh?.[a] == null) a--; while (b < N && v.sh?.[b] == null) b++; return a >= 0 && b < N && b - a <= 4 ? v.sh[a] + ((v.sh[b] - v.sh[a]) * (i - a)) / (b - a) : null; });
   infer("eps", (i) => (v.sh?.[i] > 0 ? round(v.ni[i] / v.sh[i], 1e4) : null));
+  // a loss is no gain per share, unless more than that was left for ordinary shareholders
+  v.eps?.forEach((x, i) => { if (x > 0 && v.ni[i] < 0 && v.sh?.[i] > 0 && ![COMMON, "NetIncomeLossAvailableToCommonStockholdersDiluted"].some((t) => on(Q(t), chain[i])?.val > 0)) { v.eps[i] = round(v.ni[i] / v.sh[i], 1e4); (est.eps ??= []).push(i); } });
   if (v.sh) v.sh = v.sh.map((x) => (x == null ? null : round(x, 1000)));
 
   // ---- whole fiscal years, kept only where the four quarters do not add up to the figure in the annual report ----
