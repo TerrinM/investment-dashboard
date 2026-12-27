@@ -1,0 +1,21 @@
+{
+  "name": "Investment dashboard",
+  "short_name": "Dashboard",
+  "description": "Compare the finances of large U.S. companies: five years of sales, profit, cash and value.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1B1A19",
+  "theme_color": "#262422",
+  "categories": ["finance"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-full.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "screen-wide.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "Three companies compared" },
+    { "src": "screen-phone.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "On a phone" }
+  ]
+}

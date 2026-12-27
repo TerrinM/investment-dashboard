@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Investment dashboard</title>
+<meta name="claude:search" content="A dark, detailed dashboard for comparing the finances of large U.S.-listed companies, starting with Microsoft, Apple and Nvidia. Pick up to six companies, switch between quarters, years and year to date, narrow the dates, choose charts, bars or tables, open a chart full screen, and read income, balance sheet and cash flow statements. Also called a stock comparison tool, company tear sheet or fundamentals tracker.">
+<meta name="description" content="Compare the finances of large U.S. companies side by side: five years of sales, profit, cash and value, from the reports they file.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#262422">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="app.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dashboard">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Investment dashboard">
+<meta property="og:description" content="Compare the finances of large U.S. companies side by side: five years of sales, profit, cash and value.">
+<meta property="og:image" content="preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/plex-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="side" aria-label="Companies and charts">
+  <header><h1>Investment dashboard</h1><claude-share></claude-share><button type="button" id="share"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12v8.5h14V12"/></svg><span>Share</span></button></header>
+  <div id="companies" role="group" aria-label="Companies"></div>
+  <div id="adding">
+    <label for="find">Add a company</label>
+    <div class="line"><input id="find" type="text" role="combobox" aria-expanded="false" aria-controls="found" aria-autocomplete="list" placeholder="Name or ticker" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button type="button" id="add">Add</button></div>
+    <ul id="found" role="listbox" aria-label="Companies found" hidden></ul>
+    <p id="hint" role="status"></p>
+  </div>
+  <button type="button" id="fold" aria-expanded="false" aria-controls="picks">Choose charts</button>
+  <div id="picks"></div>
+  <footer><p id="status" role="status"></p><button type="button" id="refresh"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg><span>Refresh</span></button></footer>
+</aside>
+<main>
+  <div class="ctl"><div id="who" class="seg" role="group" aria-label="Show"></div><div id="per" class="seg" role="group" aria-label="Period"></div></div>
+  <div class="head">
+    <div class="when"><h2 id="when"></h2><p id="note"></p></div>
+    <div class="opts"><button type="button" id="all" hidden>All dates</button><button type="button" id="own" role="switch" aria-checked="false" hidden><i aria-hidden="true"></i>Each company’s fiscal year</button><div id="view" class="seg" role="group" aria-label="Show as"></div></div>
+  </div>
+  <div id="range" role="group" aria-label="Date range"><div class="track"><span class="rail"></span><span class="span"></span><input id="from" type="range" min="0" max="19" value="0" aria-label="From"><input id="to" type="range" min="0" max="19" value="19" aria-label="To"></div><div class="years" aria-hidden="true"></div></div>
+  <div id="charts" aria-label="Charts"></div>
+  <section id="worth" class="part"></section>
+  <section id="books" class="part"></section>
+  <details id="about" class="part">
+    <summary>About the numbers</summary>
+    <dl>
+      <div><dt>Where they come from</dt><dd>The quarterly and annual reports companies file with the U.S. Securities and Exchange Commission (SEC). Money is in U.S. dollars.</dd></div>
+      <div><dt>Which companies</dt><dd id="many">The largest companies on U.S. exchanges that file quarterly reports. Foreign companies that report only once or twice a year aren’t included.</dd></div>
+      <div><dt>When they change</dt><dd>When a company files a new report. The date beside Refresh says when new reports were last looked for, and Refresh brings in what has come since you opened the page.</dd></div>
+      <div><dt>Share prices</dt><dd>Typed in, not live. Click a price in the company list to change it. Market value, price to earnings, price to sales and free cash flow yield are worked out from it.</dd></div>
+      <div><dt>What you type and choose</dt><dd>Stays on this device. A link you share carries the companies, dates and typed prices on show, and nothing else.</dd></div>
+      <div><dt>Lined-up months</dt><dd>Companies close their books in different months, so the nearest calendar quarters are compared. Under Annual and Year to date you can switch to each company’s own fiscal year.</dd></div>
+      <div><dt>Fourth quarters</dt><dd>Companies don’t file a separate report for their fourth quarter. It is the full year minus the first nine months.</dd></div>
+      <div><dt>Restated sales</dt><dd>A company that sells or splits off part of its business restates its sales without that part, but only for the last year or two. A note under the revenue chart says where that happened. Growth always compares like with like.</dd></div>
+      <div><dt>≈ and –</dt><dd>≈ marks an estimate: the company filed only a longer total, which is shared out evenly over its quarters. – means the figure isn’t in the filings. Banks, for example, have no gross margin.</dd></div>
+      <div><dt>Free cash flow</dt><dd>Cash from operations minus capital spending. Free cash flow yield divides the last 12 months of it by market value.</dd></div>
+      <div><dt>Cash minus debt</dt><dd>Cash and investments minus borrowings. Leases aren’t counted as debt. Banks are left out, because most of their cash belongs to their depositors.</dd></div>
+      <div><dt>Return on equity</dt><dd>Net income of the last 12 months divided by average shareholders’ equity.</dd></div>
+      <div><dt>Information, not advice</dt><dd>The figures are gathered automatically and can contain mistakes. Check the company’s own report, linked under its statements, before you act on them.</dd></div>
+    </dl>
+  </details>
+</main>
+<dialog id="give" aria-labelledby="givename">
+  <div class="card2">
+    <button type="button" id="leave" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <h2 id="givename">Share the dashboard</h2>
+    <p id="opens"></p>
+    <div class="line"><input id="link" type="text" readonly aria-label="Link"><button type="button" id="copylink" autofocus>Copy link</button></div>
+    <button type="button" id="send">Text or email it</button>
+    <div id="install"><h3>Install it as an app</h3><p id="how"></p><button type="button" id="get" hidden>Install</button></div>
+  </div>
+</dialog>
+<dialog id="big" aria-labelledby="bigname">
+  <div class="stage">
+    <div class="top">
+      <div class="when"><h2 id="bigname"></h2><p id="bignote"></p></div>
+      <div class="acts">
+        <button type="button" id="prev" aria-label="Previous chart"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button type="button" id="next" aria-label="Next chart"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button type="button" id="save"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span>Save picture</span></button>
+        <button type="button" id="full"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Full screen</span></button>
+        <button type="button" id="close" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+    <div id="bigchart"></div>
+    <div id="bigtable" class="scroll" tabindex="0" role="region" aria-label="Figures in this chart"></div>
+    <p id="said" role="status"></p>
+  </div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

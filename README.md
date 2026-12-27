@@ -1,0 +1,36 @@
+# Investment dashboard
+
+**Open it: https://terrinm.github.io/investment-dashboard/**
+
+Compare the finances of more than 2,000 companies listed in the U.S.: five years of sales, profit, cash and value, by quarter, by year or year to date. It works in any browser on a phone or a computer, needs no account, and can be installed as an app.
+
+![Microsoft, Apple and Nvidia compared](site/screen-wide.png)
+
+## Sharing and installing
+
+Press **Share** in the dashboard. The link opens on the same companies, dates and charts that you are looking at. The same panel says how to install the dashboard as an app on the device you are using.
+
+## How it stays up to date
+
+Every morning GitHub runs a [small program](.github/workflows/dashboard.yml). It asks the U.S. Securities and Exchange Commission (SEC) which companies have filed a new quarterly or annual report, works out the new figures, checks them and puts the page online again. Nothing has to be done by hand.
+
+The **Actions** tab shows every run. To start one right away: **Actions**, **Dashboard**, **Run workflow**.
+
+Share prices are not part of this. Each person types them in, and they stay on that person's device.
+
+## What is in here
+
+| Folder | What it holds |
+| --- | --- |
+| `site` | The page itself. `site/data` holds the figures. |
+| `update` | The program that turns the SEC's files into figures |
+| `test` | Checks that run before anything goes online |
+| `art` | Draws the icons and pictures |
+
+To try it on a computer, install [Node](https://nodejs.org) 22 or later and run `npm start` in this folder. `npm test` runs the checks and `npm run update` looks for new reports.
+
+## Where the figures come from
+
+From the quarterly and annual reports that companies file with the SEC. They are gathered automatically and can contain mistakes, so check a company's own report before you act on them. This is information, not investment advice.
+
+The lettering is IBM Plex Sans, used under the [SIL Open Font License](site/fonts/LICENSE.txt).

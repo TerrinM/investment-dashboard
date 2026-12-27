@@ -1,0 +1,9 @@
+// Cuts full SEC company files down to what the tests need. usage: node test/make-fixtures.mjs FOLDER...
+import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib";
+const keep = /Revenue|Sales|^Cost|GrossProfit|OperatingIncomeLoss$|NetIncomeLoss|ProfitLoss$|EarningsPerShare|WeightedAverageNumber|OperatingActivities|PaymentsTo|PaymentsFor|PaymentsOf|ResearchAnd|SellingGeneral|SellingAnd|GeneralAnd|IncomeTaxExpenseBenefit$|BeforeIncomeTaxes|Depreciation|ShareBasedComp|^Cash|ShortTerm|MarketableSec|AvailableForSale|DebtSecurities|EquitySecurities|Receivable|InventoryNet|^Assets|^Liabilities|^StockholdersEquity|^Goodwill|IntangibleAssetsNet|AmortizationOfIntangibleAssets$|Debt|Borrowing|NotesPayable|LoansPayable|LineOfCredit|StockRepurchased|TreasuryStockValue|^Dividends|Distribution|PartnershipUnit|PartnersCapital|InvestmentIncome|IncomeLossFromContinuing|PropertyPlant.*Net|LongTermDebt|DebtCurrent|CommercialPaper|InterestExpense|InterestIncomeExpenseNet|NoninterestIncome|EntityCommonStock/;
+for (const dir of process.argv.slice(2)) for (const f of fs.readdirSync(dir).filter((x) => /^facts_/.test(x))) {
+  const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")), out = { cik: j.cik, entityName: j.entityName, facts: {} };
+  for (const ns of ["us-gaap", "dei"]) for (const [tag, x] of Object.entries(j.facts[ns] ?? {})) { if (!keep.test(tag)) continue;
+    for (const [u, rows] of Object.entries(x.units)) { const r = rows.filter((y) => y.end >= "2018-12-01"); if (r.length) (((out.facts[ns] ??= {})[tag] ??= { units: {} }).units)[u] = r; } }
+  const t = f.slice(6, -5), z = zlib.gzipSync(JSON.stringify(out), { level: 9 }); fs.writeFileSync(new URL(`./fixtures/${t}.json.gz`, import.meta.url), z); console.log(t, j.entityName, Math.round(z.length / 1024) + " KB");
+}

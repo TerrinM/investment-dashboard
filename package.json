@@ -1,0 +1,12 @@
+{
+  "name": "investment-dashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node test/serve.mjs",
+    "test": "node --test test/app.test.mjs test/chart.test.mjs test/choices.test.mjs test/extract.test.mjs test/names.test.mjs test/periods.test.mjs test/search.test.mjs test/update.test.mjs",
+    "test:page": "node --test test/page.test.mjs",
+    "check": "node --test test/live.test.mjs",
+    "update": "node update/update.mjs"
+  }
+}

@@ -1,0 +1,3 @@
+site/data/*.json -diff linguist-generated
+test/figures/*.json -diff linguist-generated
+*.gz binary
