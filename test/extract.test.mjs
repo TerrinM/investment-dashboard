@@ -533,6 +533,10 @@ test("a share count that was tiny before many new shares were sold is no typing 
   assert.deepEqual(make([2, 2, 2, 2, 400, 620]).sh, own); assert.deepEqual(make([null, null, 2, 2, 400, 620]).sh, own, "also in the quarters before its first front page");      // Nakamoto, 2023
   const year = file({ NetIncomeLoss: income([-1, -1, -1, -1, -30, -60]), [SH]: [...[0, 1, 2, 4, 5].map((i) => row(...Q[i], own[i] * M)), row("2024-01-01", "2024-12-31", 2 * M, { ...K, filed: "2025-04-10" })] }, UNITS); assert.deepEqual(extract(covers(year, [[FILED[0], 2], [FILED[1], 2], [FILED[2], 2], [FILED[4], 400], [FILED[5], 620]])).v.sh.slice(0, 4), [2, 2, 2, 2], "and so for the fourth quarter, from the year's average");
 });
+test("a share count a thousand times larger after a merger is right when earnings per share fit it", () => {      // Strive, 2026: 0.1 million shares before the merger, 61.6 and 75.3 million after it, and no front page counts
+  const own = [0.11, 0.111, 0.11, 0.115, 61.63, 75.276], ni = [-1.4, -1.7, -1.3, -1.6, -265.906, -257.603], eps = [-12.73, -15.32, -11.82, -13.91, -4.53, -3.77], make = (told) => extract(file({ NetIncomeLoss: income(ni), [SH]: six((i) => row(...Q[i], own[i] * M)), [PS]: six((i) => row(...Q[i], eps[i])).filter((_, i) => told(i)) }, UNITS)).v;
+  assert.deepEqual(make(() => true).sh, own); assert.deepEqual(make((i) => i !== 4).sh, own, "a quarter without earnings per share goes by the one after it");      // Canton Strategic, June 2026
+});
 test("an investment company's earnings per share are its whole profit, not only its investment income", () => {      // Main Street Capital, 2024
   const year = (x) => row("2024-01-01", "2024-12-31", x, K), r = extract(file({ NetIncomeLoss: [...income([125, 119, 90]), year(434 * M)], GrossInvestmentIncomeOperating: [...income([130, 132, 136]), year(536 * M)], NetInvestmentIncome: [...income([102, 97, 95]), year(393 * M)], [SH]: [...[0, 1, 2].map((i) => row(...Q[i], 100 * M)), year(100 * M)], [PS]: [row(...Q[0], 1.02), row(...Q[1], 0.97), row(...Q[2], 0.9), year(3.93)] }, UNITS));
   assert.deepEqual(r.v.eps, [1.25, 1.19, 0.9, 1]); assert.equal(r.y.eps[2024], 4.34);

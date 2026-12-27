@@ -154,7 +154,8 @@ thead th{vertical-align:bottom;font-size:14px;line-height:1.25;color:var(--soft)
 #charts.table{display:block}#charts .tools{margin-top:0}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:12px 0 4px}
 .copy{margin-left:auto;min-height:44px;padding:0 14px;border-radius:8px;background:var(--rule);font-weight:500}.copy:hover{background:#4A4541}
-.foot{margin-top:10px;font-size:14px;color:var(--soft)}
+.foot{margin-top:10px;font-size:14px;color:var(--soft);text-wrap:pretty}
+.foot p+p{margin-top:6px}
 summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:16px;font-weight:600;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
 summary::after{content:"";width:8px;height:8px;margin-top:-4px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg)}details[open] summary::after{margin-top:4px;transform:rotate(-135deg)}
 dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:18px 36px;padding:8px 0}dt{font-weight:500}dd{margin-top:2px;color:var(--soft);max-width:62ch;line-height:1.45}

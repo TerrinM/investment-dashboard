@@ -57,6 +57,19 @@ test("a split after the last report counts in the value figures, and one before 
   const r = { ...NVDA, r: ["report", "2026-12-09"] }, plain = valuation(r, 141.83), same = (v) => { for (const k of ["cap", "pe", "ps", "fcfy"]) assert.ok(Math.abs(v[k] / plain[k] - 1) < 1e-9, `${k}: ${v[k]} for ${plain[k]}`); };
   same(valuation(r, 14.183, [["2026-12-21", 10]])); same(valuation(r, 141.83, [["2026-12-09", 10]])); same(valuation(r, 283.66, [["2026-12-08", 3], ["2026-12-15", 0.1], ["2026-12-21", 5]])); same(valuation(r, 141.83, []));
 });
+test("when a part of the company has left, the market value stays, and what sets the price against its last report is left out", () => {      // Corteva: its seed business left on October 1, 2026, and the report for the months to September still has it
+  const r = { ...NVDA, r: ["report", "2026-12-09"] }, plain = valuation(r, 20), v = valuation(r, 20, [["2026-11-02", 0]]); assert.equal(r.e.at(-1), "2026-10-25"); assert.ok(plain.pe && plain.ps && plain.fcfy); assert.equal(v.cap, plain.cap); assert.deepEqual([v.pe, v.ps, v.fcfy], [null, null, null]); assert.equal(v.om, plain.om);
+  assert.deepEqual(valuation(r, 20, [["2026-10-20", 0]]), plain, "it left before the quarter ended");
+});
+test("while nobody can tell whether shares were split, the figures that need the price are left out", () => {
+  const r = { ...NVDA, r: ["report", "2026-12-09"] }, v = valuation(r, 14.18, [["2026-12-01", null]]); assert.deepEqual([v.cap, v.pe, v.ps, v.fcfy, v.rough], [null, null, null, null, []]); assert.equal(v.net, valuation(r, 14.18).net); assert.ok(valuation(r, 14.18, [["2026-10-20", null]]).cap);
+});
+test("a large purchase after the shares were counted makes the market value an estimate, and if new shares may have paid for it, unknown", () => {      // Kimberly-Clark: 332.614 million shares on October 29, 2026, and 281.1 million more for Kenvue on November 2
+  const r = made("Buys", 2020 * 4, 27), all = (x) => r.v.rev.map(() => x); assert.equal(r.e.at(-1), "2026-09-30"); Object.assign(r.v, { sh: all(333.7), ni: all(500), eps: all(1.5), ocf: all(700), cx: all(200) }); r.so = [332.614, "2026-10-29"]; const plain = valuation(r, 103.36); assert.deepEqual(plain.rough, []); assert.ok(plain.ps && plain.fcfy);
+  r.deal = ["2026-11-02"]; let v = valuation(r, 103.36); assert.equal(v.cap, plain.cap); assert.deepEqual(v.rough, ["cap", "ps", "fcfy"]); r.deal = ["2026-11-02", 1]; v = valuation(r, 103.36); assert.deepEqual([v.cap, v.ps, v.fcfy], [null, null, null]); assert.equal(v.pe, plain.pe);
+  r.deal = ["2026-10-05", 1]; v = valuation(r, 103.36); assert.equal(v.cap, plain.cap, "counted again since"); assert.deepEqual(v.rough, ["ps", "fcfy"], "but nothing it bought is in the last report");
+  r.deal = ["2026-11-02", 1]; r.so = [613.7, "2026-11-02"]; v = valuation(r, 103.36); assert.equal(Math.round(v.cap), 63432); assert.deepEqual([v.ps, v.fcfy, v.rough], [null, null, []], "the price of both companies, and the sales of one"); assert.equal(v.pe, plain.pe); r.so = [613.7, "2026-11-02", 1]; assert.deepEqual(valuation(r, 103.36).rough, ["cap"], "how many new shares there are was worked out from the news");
+});
 test("cash minus debt is left out for banks, whose cash belongs to depositors", () => {
   const bank = { ...NVDA, bank: true }, net = METRICS.find((m) => m.id === "net"), z = NVDA.e.length - 1; assert.equal(valuation(bank, 100).net, null); assert.equal(net.of(bank, [z - 1, z]), null); assert.notEqual(net.of(NVDA, [z - 1, z]), null);
 });
