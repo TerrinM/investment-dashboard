@@ -35,6 +35,7 @@
 <link rel="modulepreload" href="choices.js">
 <link rel="modulepreload" href="share.js">
 <link rel="preload" href="data/start.json" as="fetch" type="application/json" crossorigin>
+<link rel="preload" href="data/prices.json" as="fetch" type="application/json" crossorigin>
 </head>
 <body>
 <aside id="side" aria-label="Companies and charts">
@@ -65,8 +66,8 @@
     <dl>
       <div><dt>Where they come from</dt><dd>The quarterly and annual reports companies file with the U.S. Securities and Exchange Commission (SEC). Money is in U.S. dollars.</dd></div>
       <div><dt>Which companies</dt><dd id="many">The largest companies on U.S. exchanges that file quarterly reports. A newly listed company joins after its first few reports. Foreign companies that report only once or twice a year aren’t included.</dd></div>
-      <div><dt>When they change</dt><dd>When a company files a new report. The date beside Refresh says when new reports were last looked for, and Refresh brings in what has come since you opened the page.</dd></div>
-      <div><dt>Share prices</dt><dd>Typed in, not live. Click a price in the company list to change it. Market value, price to earnings, price to sales and free cash flow yield are worked out from it.</dd></div>
+      <div><dt>When they change</dt><dd>When a company files a new report, and share prices after every trading day. The date beside Refresh says when new reports were last looked for, and Refresh brings in what has come since you opened the page.</dd></div>
+      <div><dt>Share prices</dt><dd>Each company’s last trade of the day on IEX, a U.S. stock exchange. It comes in the next morning and can differ a little from the official closing price. Click a price in the company list to type in your own, which counts until a newer one comes in.</dd></div>
       <div><dt>What you type and choose</dt><dd>Stays on this device. A link you share carries the companies, dates and typed prices on show, and nothing else.</dd></div>
       <div><dt>Lined-up months</dt><dd>Companies close their books in different months, so the nearest calendar quarters are compared. Under Annual and Year to date you can switch to each company’s own fiscal year.</dd></div>
       <div><dt>Fourth quarters</dt><dd>Companies don’t file a separate report for their fourth quarter. It is the full year minus the first nine months.</dd></div>
@@ -78,6 +79,7 @@
       <div><dt>Information, not advice</dt><dd>The figures are gathered automatically and can contain mistakes. Check the company’s own report, linked under its statements, before you act on them.</dd></div>
     </dl>
   </details>
+  <p id="credit" class="foot">Share prices are last trades on the IEX exchange, not official closing prices. Data provided for free by IEX. By accessing or using IEX Historical Data, you agree to the <a href="https://www.iex.io/legal/hist-data-terms" target="_blank" rel="noopener">IEX Historical Data Terms of Use</a>.</p>
 </main>
 <dialog id="give" aria-labelledby="givename">
   <div class="card2">

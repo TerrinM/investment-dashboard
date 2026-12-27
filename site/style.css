@@ -39,6 +39,7 @@ claude-share{--claude-color:var(--ink);--claude-background:transparent;--claude-
 .edit label,#adding label{font-size:14px;color:var(--soft)}
 .edit .also{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px;font-size:14px}
 .edit .also>*{display:inline-flex;align-items:center;min-height:36px}
+#back{justify-self:start;min-height:36px;margin:-4px 0 -8px;font-size:14px;text-align:left;text-decoration:underline;text-decoration-color:var(--zero);text-underline-offset:3px}
 #remove{color:var(--soft);text-decoration:underline;text-decoration-color:var(--zero);text-underline-offset:3px}#remove:hover{color:var(--ink)}
 .err{font-size:14px;color:var(--ink)}.err:empty{display:none}
 .line input{flex:1;height:44px;padding:0 12px;border:1px solid var(--zero);border-radius:8px;background:var(--bg);font-size:16px}

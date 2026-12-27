@@ -8,7 +8,8 @@ A static page (`site/`), a program that gathers its figures (`update/`), and a G
 - Everything on the page is in short, plain words. ≈ marks an estimate and – means not available: never fill a gap with a guess.
 - One dark theme. Colours are in `:root` and `.c0` to `.c5` in `site/style.css`. A company keeps its colour when others are switched off. Six companies at most.
 - Figures come from `data.sec.gov` only, at fewer than ten requests a second, with the client name `financial-dashboard/1.0`. `www.sec.gov` refuses automated reading: leave it alone. Never put anyone's name or email address in a request.
-- Share prices are typed in by each person and stay on their device. The starting prices are `PRICES` in `site/app.js`.
+- Share prices come from IEX's daily files, which are free, need no account and may be shown to others if IEX is named in exactly the words of `#credit` in `site/index.html`. Keep those words and their link. A price someone types stays on their device and counts until a newer one comes in.
+- IEX's website allows ordinary programs and asks AI assistants to stay out. Let the GitHub run read it, and don't open the site or its files yourself.
 
 ## Working on it
 
@@ -24,5 +25,6 @@ A static page (`site/`), a program that gathers its figures (`update/`), and a G
 - `update/extract.mjs` turns one company's SEC file into quarters. It handles fourth quarters (year minus nine months), restated figures, figures under the wrong dates, share splits and companies that changed their SEC number. Most of `test/extract.test.mjs` is about real companies that got one of these wrong at first.
 - It also puts right what other figures show to be wrong: signs (`signs()`, from the change in cash and running totals), share counts in thousands or millions, and investment companies that file investment income per share as earnings per share. Before a change to these rules, build the figures of all companies with the old and the new code and read through the differences: a rule that helps one company easily harms three others.
 - `node update/update.mjs --only MSFT,AAPL` checks a few companies and leaves the rest alone. `--new` looks for companies that aren't on the list yet, as every Sunday run does. `--from FOLDER` builds everything from SEC files that are already on disk.
+- `update/prices.mjs` reads the file of each trading day since the last one (network packets, 4 to 10 GB) as it comes in and keeps every company's last trade in regular hours in `site/data/prices.json`. A company without a trade that day keeps its older price for up to 30 days. After a share split, `splitSince()` in `site/metrics.js` allows for it until the next report has the new share count. If the step fails, the morning run goes on with the prices of the day before.
 - Names come from the SEC in capitals. `update/names.mjs` turns them into the way people write them; a name it gets wrong goes into `NAMES` there, with a line in `test/names.test.mjs`.
 - Known gaps: Visa and Berkshire Hathaway have no earnings per share or share count, banks and many drug makers no operating income, and banks no capital spending.

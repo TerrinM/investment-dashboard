@@ -53,8 +53,21 @@ test("valuation uses today's price and the last twelve months", () => {
   const v = valuation(NVDA, 141.83); assert.equal(v.pe.toFixed(1), "15.2"); assert.equal(v.ps.toFixed(1), "9.4"); assert.equal(v.fcfy.toFixed(1), "4.4"); assert.equal(r0(v.net / 100) / 10, 65.4); assert.ok(Math.abs(v.cap / 1e6 - 3.4) < 0.01);
   assert.equal(valuation(NVDA, null).pe, null); assert.equal(r0(valuation(NVDA, null).om), 66);
 });
+test("a split after the last report counts in the value figures, and one before it is in the report already", () => {
+  const r = { ...NVDA, r: ["report", "2026-12-09"] }, plain = valuation(r, 141.83), same = (v) => { for (const k of ["cap", "pe", "ps", "fcfy"]) assert.ok(Math.abs(v[k] / plain[k] - 1) < 1e-9, `${k}: ${v[k]} for ${plain[k]}`); };
+  same(valuation(r, 14.183, [["2026-12-21", 10]])); same(valuation(r, 141.83, [["2026-12-09", 10]])); same(valuation(r, 283.66, [["2026-12-08", 3], ["2026-12-15", 0.1], ["2026-12-21", 5]])); same(valuation(r, 141.83, []));
+});
 test("cash minus debt is left out for banks, whose cash belongs to depositors", () => {
   const bank = { ...NVDA, bank: true }, net = METRICS.find((m) => m.id === "net"), z = NVDA.e.length - 1; assert.equal(valuation(bank, 100).net, null); assert.equal(net.of(bank, [z - 1, z]), null); assert.notEqual(net.of(NVDA, [z - 1, z]), null);
+});
+test("a listed share that stands for several ordinary ones is valued as such", () => {      // BeOne: one on Nasdaq is 13 ordinary shares, and its reports count ordinary shares
+  const plain = valuation(NVDA, 141.83), v = valuation({ ...NVDA, ads: 13 }, 1843.79); for (const k of ["cap", "pe", "ps", "fcfy"]) assert.ok(Math.abs(v[k] / plain[k] - 1) < 1e-9, k);
+});
+test("without earnings per share, price to earnings is market value divided by net income", () => {      // as for Visa and Berkshire Hathaway, which file earnings per share only for each kind of share
+  const r = made("Kinds", 2020 * 4, 27), all = (x) => r.v.rev.map(() => x); r.so = [10, "2026-10-20"]; r.v.ni = all(25); assert.equal(valuation(r, 50).cap, 500); assert.equal(valuation(r, 50).pe, 5); r.v.ni = all(-25); assert.equal(valuation(r, 50).pe, null); r.v.ni = all(25); r.v.eps = all(-1); assert.equal(valuation(r, 50).pe, null, "its own figure says loss");
+});
+test("a market value worked out from an older share count is an estimate", () => {
+  const r = made("Counted", 2020 * 4, 27), last = r.e.at(-1); r.v.ni = r.v.rev.map(() => 25); r.so = [10, last]; assert.deepEqual(valuation(r, 50).rough, []); r.so = [10, "2026-04-17"]; assert.ok(last > "2026-04-17"); assert.deepEqual(valuation(r, 50).rough, ["cap", "ps", "fcfy", "pe"]); r.v.eps = r.v.rev.map(() => 2); assert.deepEqual(valuation(r, 50).rough, ["cap", "ps", "fcfy"], "price to earnings doesn't need the count"); assert.deepEqual(valuation(r, null).rough, []); delete r.so; r.v.sh = r.v.rev.map(() => 10); assert.deepEqual(valuation(r, 50).rough, []);
 });
 test("a loss has no price to earnings ratio", () => { const r = made("Loss", 2020 * 4, 27); r.v.eps = r.v.rev.map(() => -1); r.v.sh = r.v.rev.map(() => 10); assert.equal(valuation(r, 50).pe, null); });
 

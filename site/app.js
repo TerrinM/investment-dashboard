@@ -1,5 +1,5 @@
 // The dashboard: what is chosen, what is drawn, and what happens on a click.
-import { records, first, everyone, load } from "./data.js"; import { timeline, describe, list } from "./periods.js"; import { METRICS, STATEMENTS, valuation, yearOn, restated } from "./metrics.js";
+import { records, first, everyone, load, quotes, quote, splits } from "./data.js"; import { timeline, describe, list } from "./periods.js"; import { METRICS, STATEMENTS, valuation, splitSince, yearOn, restated } from "./metrics.js";
 import { usd, pct, change, dollars, times, table } from "./format.js"; import { scale, path, across, under, spread } from "./chart.js"; import { search } from "./search.js"; import { picture } from "./picture.js";
 import { MOST, TABLES, START, clean, isLink, opened } from "./choices.js"; import { sharing } from "./share.js";
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), M = new Map(METRICS.map((m) => [m.id, m]));
@@ -7,12 +7,13 @@ const CHECK = '<svg class="ic" viewBox="0 0 14 14" aria-hidden="true"><path d="M
 
 // ---- what is chosen ----
 const KEY = "investment-dashboard";
-const PRICES = { MSFT: [466.63, "2026-12-24"], AAPL: [345.67, "2026-12-24"], NVDA: [141.83, "2026-12-24"] };      // closing prices to start with
 let state = START, made = "", hover = null, big = null, editing = null, draft = "", D = null, downloads = null;
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
 /** A change someone makes: shown and saved. A link they came in on has then done its work. */
 function set(change) { state = clean({ ...state, ...change }); hover = null; keep(); if (isLink(location.hash)) history.replaceState(null, "", location.pathname + location.search); paint(); }
-const flip = (a, x) => (a.includes(x) ? a.filter((y) => y !== x) : [...a, x]), priceOf = (t) => [state.prices[t], PRICES[t]].filter(Boolean).sort((a, b) => (a[1] < b[1] ? 1 : -1))[0] ?? null;
+const flip = (a, x) => (a.includes(x) ? a.filter((y) => y !== x) : [...a, x]);
+/** The share price someone typed, until one of that day or a later one comes in. */
+const typed = (t) => { const mine = state.prices[t], came = quote(t); return mine && !(came?.[1] >= mine[1]) ? mine : null; }, priceOf = (t) => typed(t) ?? quote(t);
 const day = (d, year = true) => { const [y, m, n] = d.split("-").map(Number); return new Date(y, m - 1, n).toLocaleDateString("en-US", { month: "short", day: "numeric", ...(year && { year: "numeric" }) }); }, today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-"); };
 const checked = () => "Filings checked " + new Date(made).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).replaceAll(" ", "\u00a0");
 const named = (t) => records.get(t)?.n ?? t, hue = (t) => `c${state.colours[t]}`, dashed = (t) => state.colours[t] > 2;
@@ -35,8 +36,8 @@ function put(el, html) { if (el.was === html) return; const id = el.contains(doc
 const button = (id, on, inside, cls = "") => `<button type="button" id="${esc(id)}" aria-pressed="${on}" class="${cls}">${inside}</button>`, key = '<i class="key"></i>';
 function side() {
   put($("companies"), state.list.map((t) => {
-    const r = records.get(t), p = priceOf(t), cap = r && p ? valuation(r, p[0]).cap : null, name = esc(named(t)), open = editing === t;
-    return `<div class="co ${hue(t)}" data-t="${esc(t)}">${button("on-" + t, state.on.includes(t), `<i class="box">${CHECK}</i><span><b>${name}</b><small>${cap ? usd(cap) + "<span> market value</span>" : esc(t)}</small></span>`, "tick")}<button type="button" id="price-${esc(t)}" class="price${p ? "" : " none"}" aria-expanded="${open}" aria-label="${name}: ${p ? `share price ${dollars(p[0])} on ${day(p[1])}. Change it` : "add a share price"}, or remove the company">${p ? `<b>${dollars(p[0])}</b><small>${day(p[1], false)}</small>` : "<b>Add price</b>"}</button>${open ? `<form class="edit" novalidate><label for="amount">${name} share price</label><div class="line"><input id="amount" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(draft)}"><button type="submit">Save</button></div><p class="err" role="alert"></p><div class="also"><a href="https://finance.yahoo.com/quote/${encodeURIComponent(t.replace(".", "-"))}" target="_blank" rel="noopener">Look up today’s price</a><button type="button" id="remove">Remove ${name}</button></div></form>` : ""}</div>`;
+    const r = records.get(t), p = priceOf(t), { cap, rough } = r && p ? valuation(r, p[0], splits(t)) : {}, name = esc(named(t)), open = editing === t, came = typed(t) && quote(t);
+    return `<div class="co ${hue(t)}" data-t="${esc(t)}">${button("on-" + t, state.on.includes(t), `<i class="box">${CHECK}</i><span><b>${name}</b><small>${cap ? (rough.length ? "≈" : "") + usd(cap) + "<span> market value</span>" : esc(t)}</small></span>`, "tick")}<button type="button" id="price-${esc(t)}" class="price${p ? "" : " none"}" aria-expanded="${open}" aria-label="${name}: ${p ? `share price ${dollars(p[0])} on ${day(p[1])}. Change it` : "add a share price"}, or remove the company">${p ? `<b>${dollars(p[0])}</b><small>${day(p[1], false)}</small>` : "<b>Add price</b>"}</button>${open ? `<form class="edit" novalidate><label for="amount">${name} share price</label><div class="line"><input id="amount" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(draft)}"><button type="submit">Save</button></div><p class="err" role="alert"></p>${came ? `<button type="button" id="back">Use the ${day(came[1], false)} price, ${dollars(came[0])}</button>` : ""}<div class="also"><a href="https://finance.yahoo.com/quote/${encodeURIComponent(t.replace(".", "-"))}" target="_blank" rel="noopener">Look up today’s price</a><button type="button" id="remove">Remove ${name}</button></div></form>` : ""}</div>`;
   }).join(""));
   const full = state.list.length >= MOST; $("find").disabled = $("add").disabled = full; if (full) hint("Six companies is the most. Remove one to add another: click its price, then Remove."); else if (/^Six/.test($("hint").textContent)) hint("");
   const pick = (id, name, on) => button(id, on, `<span>${name}</span>${CHECK}`, "pick"), group = (name, inside) => `<div role="group" aria-label="${name}"><p>${name}</p>${inside}</div>`;
@@ -91,11 +92,13 @@ function charts() {
 }
 const WORTH = [["Market value", "cap", usd], ["Price to earnings", "pe", times], ["Price to sales", "ps", times], ["Free cash flow yield", "fcfy", (v) => pct(v, 1)], ["Revenue growth", "g", (v) => change(v)], ["Operating margin", "om", (v) => pct(v)], ["Cash minus debt", "net", usd], ["Buybacks and dividends", "ret", usd]];
 function worth() {
-  const box = $("worth"); box.hidden = !D || !state.tables.includes("worth"); if (box.hidden) return; const V = D.recs.map((r) => valuation(r, priceOf(r.t)?.[0])), when = new Set(D.recs.map((r) => priceOf(r.t)?.[1]).filter(Boolean)), most = WORTH.map(([, k]) => Math.max(...V.map((v) => v[k] ?? 0)));
+  const box = $("worth"); box.hidden = !D || !state.tables.includes("worth"); if (box.hidden) return; const V = D.recs.map((r) => valuation(r, priceOf(r.t)?.[0], splits(r.t))), when = new Set(D.recs.map((r) => priceOf(r.t)?.[1]).filter(Boolean)), most = WORTH.map(([, k]) => Math.max(...V.map((v) => v[k] ?? 0)));
+  const shares = (n) => `${n} share${n === 1 ? "" : "s"}`, notes = D.recs.flatMap((r) => (r.ads ? [`One listed share of ${esc(r.n)} stands for ${r.ads} ordinary shares.`] : []).concat(splitSince(r, splits(r.t)).map(([d, n]) => { const old = n < 1 ? Math.round(1 / n) : n % 1 ? 2 : 1; return `${esc(r.n)} turned ${shares(old)} into ${Math.round(old * n)} on ${day(d)}, after its last report.`; })));
+  const tell = (i, k, f) => (V[i][k] != null && V[i].rough.includes(k) ? "≈" : "") + f(V[i][k]);
   const meter = (v, i, m) => `<span class="meter ${hue(D.recs[i].t)}"><i style="width:${v > 0 && m > 0 ? ((v / m) * 100).toFixed(1) : 0}%"></i></span>`, narrow = box.clientWidth < 780;
-  const body = narrow ? `<table class="turned${D.recs.length > 3 ? " many" : ""}"><thead><tr><th></th>${D.recs.map((r) => `<th scope="col">${esc(r.n)}</th>`).join("")}</tr></thead><tbody>${WORTH.map(([name, k, f]) => `<tr><th scope="row">${name}</th>${V.map((v) => `<td>${f(v[k])}</td>`).join("")}</tr>`).join("")}</tbody></table>`
-    : `<table><thead><tr><th scope="col">Company</th>${WORTH.map(([name]) => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${D.recs.map((r, i) => `<tr><th scope="row">${esc(r.n)}</th>${WORTH.map(([, k, f], j) => `<td>${f(V[i][k])}${meter(V[i][k], i, most[j])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-  put(box, `<div class="title"><h3>What you pay, and what you get for it</h3><p>Last 12 months, at ${when.size === 1 ? `the ${day([...when][0])} share price` : "the share prices in the company list"}</p></div><div class="scroll">${body}</div>`);
+  const body = narrow ? `<table class="turned${D.recs.length > 3 ? " many" : ""}"><thead><tr><th></th>${D.recs.map((r) => `<th scope="col">${esc(r.n)}</th>`).join("")}</tr></thead><tbody>${WORTH.map(([name, k, f]) => `<tr><th scope="row">${name}</th>${V.map((_, i) => `<td>${tell(i, k, f)}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+    : `<table><thead><tr><th scope="col">Company</th>${WORTH.map(([name]) => `<th scope="col">${name}</th>`).join("")}</tr></thead><tbody>${D.recs.map((r, i) => `<tr><th scope="row">${esc(r.n)}</th>${WORTH.map(([, k, f], j) => `<td>${tell(i, k, f)}${meter(V[i][k], i, most[j])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  put(box, `<div class="title"><h3>What you pay, and what you get for it</h3><p>Last 12 months, at ${when.size === 1 ? `the ${day([...when][0])} share price` : "the share prices in the company list"}</p></div><div class="scroll">${body}</div>${notes.length ? `<p class="foot">${notes.join(" ")} The value figures allow for that.</p>` : ""}`);
 }
 function books() {
   const box = $("books"); box.hidden = !D || !state.tables.includes("books"); if (box.hidden) return; const r = D.recs.find((x) => x.t === state.bookOf) ?? D.recs[0], st = STATEMENTS.find((x) => x.id === state.book), slots = D.slots.filter((s) => D.tl.window(r, s)), name = (s) => describe([r], D.tl, s).title, two = (s) => esc(s).replace(/(\d{4}–)(?=\w)/, "$1<br>").replace(/ (?=\d{4}$|so far$)/, "<br>");
@@ -152,14 +155,15 @@ async function include([t, n]) {
   $("find").value = ""; offer([]); hint(""); if (state.list.includes(t)) return set({ on: [...state.on, t], who: state.who && t }); if (state.list.length >= MOST) return;
   hint(`Loading ${n}…`); try { if ((await load([t])).length) throw 0; } catch { return hint(`Couldn’t load ${n}. Check the connection and try again.`); } hint(""); set({ list: [...state.list, t], on: [...state.on, t], who: null });
 }
-function edit(t) { editing = editing === t ? null : t; draft = editing && priceOf(t) ? priceOf(t)[0].toFixed(2) : ""; side(); if (editing) { $("amount").focus(); $("amount").select(); } else $("price-" + t)?.focus(); }
+function edit(t) { editing = editing === t ? null : t; draft = editing && priceOf(t) ? priceOf(t)[0].toFixed(priceOf(t)[0] < 1 ? 4 : 2) : ""; side(); if (editing) { $("amount").focus(); $("amount").select(); } else $("price-" + t)?.focus(); }
+function takeBack() { const t = editing, { [t]: _, ...rest } = state.prices; editing = null; set({ prices: rest }); $("price-" + t)?.focus(); }
 function keepPrice(form) {
   const t = editing, typed = form.querySelector("input").value.trim(), v = +typed.replace(/[$,\s]/g, ""); if (typed && !(v > 0 && v < 1e7)) { form.querySelector(".err").textContent = "Type a price such as 145.20."; return; }
   const { [t]: _, ...rest } = state.prices; editing = null; set({ prices: typed ? { ...rest, [t]: [v, today()] } : rest }); $("price-" + t)?.focus();
 }
 async function refresh() {
   const b = $("refresh"); if (b.disabled) return; b.disabled = true; b.classList.add("busy"); $("status").textContent = "Checking…"; let word;
-  try { const next = (await everyone(true)).made, missing = state.list.some((t) => !records.has(t)); if (next !== made || missing) { await load(state.list, next !== made); made = next; paint(); word = checked(); } else word = "Up to date. " + checked(); } catch { word = "Couldn’t check just now. " + (made ? checked() : ""); }
+  try { const [{ made: next }, news] = await Promise.all([everyone(true), quotes(true)]), missing = state.list.some((t) => !records.has(t)); if (next !== made || missing) await load(state.list, next !== made); if (next !== made || missing || news) { made = next; paint(); word = checked(); } else word = "Up to date. " + checked(); } catch { word = "Couldn’t check just now. " + (made ? checked() : ""); }
   b.disabled = false; b.classList.remove("busy"); $("status").textContent = word;
 }
 async function copy(b) {
@@ -171,9 +175,9 @@ async function copy(b) {
 // ---- clicks, keys, pointing ----
 const on = { on: (t) => set({ on: flip(state.on, t), who: null }), price: edit, who: (t) => set({ who: t === "all" ? null : t }), per: (k) => set({ per: k }), view: (k) => set({ view: k }), pick: (id) => set({ shown: flip(state.shown, id) }), tab: (id) => set({ tables: flip(state.tables, id) }), open, of: (t) => set({ bookOf: t }), book: (id) => set({ book: id }) };
 async function choose() { if (!$("find").value.trim()) return $("find").focus(); if (!found.length) await look(); if (found.length) include(found[at]); }
-const press = { add: choose, fold: () => $("fold").setAttribute("aria-expanded", $("fold").getAttribute("aria-expanded") !== "true"), refresh, all: () => set({ range: { ...state.range, [state.per]: START.range[state.per] } }), own: () => set({ own: !state.own }), prev: () => turn(-1), next: () => turn(1), save, close: () => $("big").close(), remove: () => { const t = editing; editing = null; set({ list: state.list.filter((x) => x !== t) }); $("find").focus(); },
+const press = { add: choose, fold: () => $("fold").setAttribute("aria-expanded", $("fold").getAttribute("aria-expanded") !== "true"), refresh, all: () => set({ range: { ...state.range, [state.per]: START.range[state.per] } }), own: () => set({ own: !state.own }), prev: () => turn(-1), next: () => turn(1), save, back: takeBack, close: () => $("big").close(), remove: () => { const t = editing; editing = null; set({ list: state.list.filter((x) => x !== t) }); $("find").focus(); },
   full: () => { const s = document.querySelector(".stage"); document.fullscreenElement ? document.exitFullscreen() : s.requestFullscreen().catch(() => ($("said").textContent = "Full screen isn’t available here.")); } };
-Object.assign(press, sharing(() => state, named));
+Object.assign(press, sharing(() => ({ ...state, prices: Object.fromEntries(Object.entries(state.prices).filter(([t]) => typed(t))) }), named));
 let touch = false;
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"), i = b?.id.indexOf("-"); if (b?.matches(".copy")) return copy(b); if (b && press[b.id]) return press[b.id](); if (i > 0 && on[b.id.slice(0, i)]) return on[b.id.slice(0, i)](b.id.slice(i + 1));
@@ -205,7 +209,7 @@ async function fill() {
 }
 async function boot(kept) {
   let saved = null; try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {} state = kept?.state ? clean({ ...saved, ...kept.state }) : opened(saved, location.hash);
-  try { made = await first(); } catch { side(); head(); $("when").textContent = "Couldn’t load the figures"; $("note").textContent = "Check the connection, then reload the page."; return; }
+  try { [made] = await Promise.all([first(), quotes()]); } catch { side(); head(); $("when").textContent = "Couldn’t load the figures"; $("note").textContent = "Check the connection, then reload the page."; return; }
   $("status").textContent = checked(); paint(); await fill(); if (state.shown.includes(kept?.big) && D) open(kept.big);
   try { const n = (await everyone()).companies.length; $("many").textContent = $("many").textContent.replace(/^The largest/, `The ${n.toLocaleString("en-US")} largest`); } catch {}
 }

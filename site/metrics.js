@@ -49,11 +49,14 @@ export function yearOn(m, r, w) {
   if (m.kind === "money" && b > 0 && a >= 0) { const g = m.id === "rev" ? sold(r, w) : (a / b - 1) * 100, d = change(g); return g == null ? "" : d === "0%" ? same : d + from; } return `was ${m.say(b)} a year earlier`;
 }
 
+/** Of a company's share splits, [day, new shares for one old][], those that came after its last report: that one still counts in old shares. */
+export const splitSince = (r, splits = []) => splits.filter(([day]) => day > (r.r?.[1] ?? r.e.at(-1)));
 /** What you pay and what you get for it: last twelve months, at a share price that may not be known. */
-export function valuation(r, price) {
+export function valuation(r, today, splits) {
+  const price = today > 0 ? splitSince(r, splits).reduce((p, [, n]) => p * n, today / (r.ads ?? 1)) : null;      // for a share as the last report counts them. ads: how many of those one listed share stands for
   const z = lastQuarter(r), t = z < 3 ? null : [z - 3, z - 2, z - 1, z], get = (f) => (t ? f(r, t) : null), shares = r.so?.[0] ?? r.v.sh?.[z] ?? null, cap = price > 0 && shares ? price * shares : null;
-  const e = get(eps), s = get(flow("rev")), f = get(free);
-  return { cap, pe: price > 0 && e > 0 ? price / e : null, ps: cap && s > 0 ? cap / s : null, fcfy: cap && f != null ? (f / cap) * 100 : null, g: get(sold), om: get(ofSales("oi")), net: get(net), ret: get((x, w) => add(sum(x, "bb", w), sum(x, "dv", w))) };
+  const e = get(eps), n = get(flow("ni")), s = get(flow("rev")), f = get(free), old = cap && r.so?.[1] < r.e.at(-1);      // old: the shares were counted before the last quarter ended
+  return { cap, rough: old ? ["cap", "ps", "fcfy", ...(e == null ? ["pe"] : [])] : [], pe: e == null ? (cap && n > 0 ? cap / n : null) : price > 0 && e > 0 ? price / e : null, ps: cap && s > 0 ? cap / s : null, fcfy: cap && f != null ? (f / cap) * 100 : null, g: get(sold), om: get(ofSales("oi")), net: get(net), ret: get((x, w) => add(sum(x, "bb", w), sum(x, "dv", w))) };
 }
 
 /** Statement lines, in the order annual reports use. Total lines are bold; balances are taken on the last day, the rest added up. */

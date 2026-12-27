@@ -12,22 +12,24 @@ Press **Share** in the dashboard. The link opens on the same companies, dates an
 
 ## How it stays up to date
 
-Every morning GitHub runs a [small program](.github/workflows/dashboard.yml). It asks the U.S. Securities and Exchange Commission (SEC) which companies have filed a new quarterly or annual report, works out the new figures, checks them and puts the page online again. Nothing has to be done by hand.
+Every morning GitHub runs a [small program](.github/workflows/dashboard.yml). It asks the U.S. Securities and Exchange Commission (SEC) which companies have filed a new quarterly or annual report, works out the new figures, brings in the share prices of the last trading day, checks everything and puts the page online again. Nothing has to be done by hand.
 
 The **Actions** tab shows every run. To start one right away: **Actions**, **Dashboard**, **Run workflow**.
 
-Share prices are not part of this. Each person types them in, and they stay on that person's device.
+A share price is the company's last trade of the day on IEX, a U.S. stock exchange that gives away its records the morning after. It can differ a little from the official closing price. Anyone can type in a price of their own, which stays on their device and counts until a newer one comes in.
+
+> Data provided for free by IEX. By accessing or using IEX Historical Data, you agree to the [IEX Historical Data Terms of Use](https://www.iex.io/legal/hist-data-terms).
 
 ## What is in here
 
 | Folder | What it holds |
 | --- | --- |
 | `site` | The page itself. `site/data` holds the figures. |
-| `update` | The program that turns the SEC's files into figures |
+| `update` | The programs that turn the SEC's files into figures and bring in the share prices |
 | `test` | Checks that run before anything goes online |
 | `art` | Draws the icons and pictures |
 
-To try it on a computer, install [Node](https://nodejs.org) 22 or later and run `npm start` in this folder. `npm test` runs the checks and `npm run update` looks for new reports.
+To try it on a computer, install [Node](https://nodejs.org) 22 or later and run `npm start` in this folder. `npm test` runs the checks, `npm run update` looks for new reports and `npm run prices` brings in share prices, for which it reads a file of 4 to 10 GB without keeping it.
 
 ## Where the figures come from
 

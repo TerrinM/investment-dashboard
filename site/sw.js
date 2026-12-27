@@ -1,5 +1,5 @@
 // Keeps the dashboard for opening without a connection. With one, the newest version always comes first.
-const KEEP = "dashboard", KEPT = ["./", "app.js", "app.webmanifest", "chart.js", "choices.js", "data.js", "format.js", "metrics.js", "periods.js", "picture.js", "search.js", "share.js", "style.css", "icon.svg", "fonts/plex-400.woff2", "fonts/plex-500.woff2", "fonts/plex-600.woff2", "data/start.json", "data/index.json"];
+const KEEP = "dashboard", KEPT = ["./", "app.js", "app.webmanifest", "chart.js", "choices.js", "data.js", "format.js", "metrics.js", "periods.js", "picture.js", "search.js", "share.js", "style.css", "icon.svg", "fonts/plex-400.woff2", "fonts/plex-500.woff2", "fonts/plex-600.woff2", "data/start.json", "data/index.json", "data/prices.json"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(KEEP).then((c) => c.addAll(KEPT.map((f) => new Request(f, { cache: "no-cache" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {

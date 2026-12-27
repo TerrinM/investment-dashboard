@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import zlib from "node:zlib"; import { spawnSync } from "node:child_process";
-import { joinFacts, usable, bySize, pack, unpack, newestReport, mainTicker, withReports, filedUnder, recentQuarters, record, newFilings, newcomers } from "../update/update.mjs"; import { extract } from "../update/extract.mjs";
+import { joinFacts, usable, bySize, pack, unpack, counted, newestReport, mainTicker, withReports, filedUnder, recentQuarters, record, newFilings, newcomers } from "../update/update.mjs"; import { extract } from "../update/extract.mjs";
 const real = (t) => JSON.parse(zlib.gunzipSync(fs.readFileSync(new URL(`./fixtures/${t}.json.gz`, import.meta.url))));
 
 test("a company that moved to a new SEC number keeps its history", () => {      // Exxon, July 2026
@@ -29,6 +29,9 @@ test("data files hold every company once and can be read back", () => {
 });
 test("the newest quarterly or annual report is found, letters and amendments aside", () => {
   const subs = { filings: { recent: { form: ["8-K", "10-Q/A", "10-Q", "10-K"], accessionNumber: ["1", "2", "3", "4"], reportDate: ["2026-12-01", "2026-09-30", "2026-09-30", "2026-06-30"], filingDate: ["2026-12-02", "2026-12-01", "2026-11-02", "2026-08-01"] } } }; assert.deepEqual(newestReport(subs), { id: "3", end: "2026-09-30", filed: "2026-11-02" }); assert.equal(newestReport({ filings: { recent: { form: [], accessionNumber: [], reportDate: [], filingDate: [] } } }), null);
+});
+test("companies with several kinds of shares get the share count that stands in their report", () => {      // Berkshire Hathaway, September 30, 2026: 481,584 class A shares of 1,500 class B each, and 1,405,974,025 class B
+  const r = { t: "BRK.B", cik: 1067983 }, so = [2128.35, "2026-09-30"]; assert.deepEqual(counted(r), { ...r, so }); assert.deepEqual(counted({ ...r, so: [2140, "2026-02-01"] }).so, so, "an older count"); assert.deepEqual(counted({ ...r, so: [2100, "2027-02-10"] }).so, [2100, "2027-02-10"], "a newer count"); const other = { t: "MSFT", cik: 789019 }; assert.equal(counted(other), other); assert.equal(counted({ t: "ONC", cik: 1651308 }).ads, 13);
 });
 test("a company goes by its common shares, not by a preferred share listed first", () => {
   assert.equal(mainTicker(["CMS-PB", "CMSA", "CMS"]), "CMS"); assert.equal(mainTicker(["BRK-B", "BRK-A"]), "BRK.B"); assert.equal(mainTicker(["GOOGL", "GOOG"]), "GOOGL");

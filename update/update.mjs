@@ -50,9 +50,15 @@ export function record(facts, subs, older, today = now()) {
 }
 const withFormer = (words, n, subs, today) => [words, ...formerNames(subs, `${n} ${words}`, today)].filter(Boolean).join(" ");
 
+/** Shares in millions, counted in the kind that is listed, for large companies with several kinds of shares: the SEC's files give those no total. From the cover or the text of their reports. */
+const COUNTS = { 1067983: [2128.35, "2026-09-30"], 1403161: [1867, "2026-09-30"], 47111: [200.926, "2026-07-27"], 16918: [172.198, "2026-04-17"], 1937926: [1597.878, "2026-11-05"], 96223: [189.1, "2026-08-31"], 317540: [66.564, "2026-07-24"], 922621: [52.29, "2026-10-23"], 1319161: [521.616, "2026-05-04"], 1703056: [730.559, "2026-07-23"] };      // Berkshire Hathaway, Visa, Hershey, Constellation Brands, Brookfield Asset Management, Jefferies, Coca-Cola Consolidated, Erie Indemnity, Warner Music, ADT
+/** Foreign companies whose listed share is a certificate for several of the ordinary shares their reports count: BeOne, Zai Lab, Amarin. */
+const ADS = { 1651308: 13, 1704292: 10, 897448: 20 };
+export const counted = (r) => { const c = COUNTS[r.cik], ads = ADS[r.cik], so = c && !(r.so?.[1] >= c[1]) ? c : r.so; return so === r.so && ads === r.ads ? r : { ...r, ...(so && { so }), ...(ads && { ads }) }; };
+
 const read = (f) => { const b = fs.readFileSync(f); return JSON.parse(b[0] === 0x1f && b[1] === 0x8b ? zlib.gunzipSync(b) : b); };
-async function save(all, made) {
-  const files = pack(all, PER_FILE, made); files["start.json"] = JSON.stringify({ made, companies: Object.fromEntries(FIRST.map((t) => all.find((r) => r.t === t)).filter(Boolean).map((r) => [r.t, bare(r)])) });
+async function save(list, made) {
+  const all = list.map(counted), files = pack(all, PER_FILE, made); files["start.json"] = JSON.stringify({ made, companies: Object.fromEntries(FIRST.map((t) => all.find((r) => r.t === t)).filter(Boolean).map((r) => [r.t, bare(r)])) });
   fs.mkdirSync(DATA, { recursive: true }); for (const f of fs.readdirSync(DATA)) if (/^(c\d+|index|start)\.json$/.test(f) && !files[f]) fs.rmSync(new URL(f, DATA));
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(new URL(f, DATA), text); return files;
 }
